@@ -41,6 +41,26 @@ npm run preview    # serve the production build
 npm run typecheck  # tsc --noEmit
 ```
 
+### Deploy (Dokploy / docker compose)
+
+```bash
+POSTGRES_PASSWORD=… ADMIN_TOKEN=… docker compose up -d   # web + api + postgres
+```
+
+In Dokploy: create a **Compose** service from this repo, set
+`POSTGRES_PASSWORD` + `ADMIN_TOKEN` in the Environment tab, and attach your
+domain to the `web` service on container port 80 (Traefik handles TLS).
+
+nginx serves the game and proxies `/api` + `/admin` to the api service, so the
+client needs no configuration. The api ([server/](server/index.js)) is split
+into `routes/` (scores, flags, events, admin) over one `db.js`; release flags
+live in Postgres and are flipped live from the **admin panel at `/admin`**
+(paste `ADMIN_TOKEN`), which also shows analytics (runs by map/mode/car,
+players, recent entries) and board moderation.
+
+Local dev runs the same stack: `cd server && npm start` (against any local
+postgres) — vite proxies `/api` to it, same-origin like production.
+
 ### Controls
 
 | Action | Keyboard | Gamepad |
@@ -137,16 +157,24 @@ single [`PhysicsConfig`](src/config/physics.ts) object. See the heavily-commente
   background (the car drifts behind the menus). The scene runs a small
   attract/running/paused state machine driven entirely by shell→game commands on
   the bus.
-- **Visual pass:** glossy top-down "Hot Wheels" cars drawn procedurally
-  ([CarArt.ts](src/game/CarArt.ts)) from a [roster](src/config/cars.ts) of 4
-  models (distinct silhouettes + liveries), each baked to a LINEAR-filtered
-  texture so it reads smooth, not blocky — pick yours in the mode-select
-  **Garage**. The arena uses grainy tarmac, stacked-tire pillars, hazard
-  barriers, red/white racetrack curbs and car/prop shadows. Texture-key based, so
-  AI-generated art can drop in later with no gameplay changes.
-- **Per-car handling:** each car carries a `handling` profile over the `drift`
-  base — Nightviper balanced, Voltbolt fast & planted, Brute heavy & tail-happy,
-  Pip light & flickable — so they feel different, not just look different.
+- **Visual pass:** hand-crafted top-down **vector car sprites**
+  (`public/assets/cars/*.svg`, nose +x) for a [roster](src/config/cars.ts) of 5
+  models with distinct silhouettes + liveries — pick yours in the mode-select
+  **Garage** (procedural [CarArt.ts](src/game/CarArt.ts) remains the fallback for
+  any car without a sprite). The arenas use grainy tarmac, stacked-tire pillars,
+  hazard barriers, shipping containers, racetrack kerbs and car/prop shadows.
+- **Per-car handling:** every car is a drift car; each carries a `handling`
+  profile over the `drift` base that changes the CHARACTER of the slide —
+  Nightviper the balanced baseline, Pip flicks and snaps, Voltbolt holds huge
+  fourth-gear angles, Brute is the loose tail-happy drift spec, Kaze is the
+  max-angle competition build.
+- **Progression:** skill milestones, not grind — locked cars/maps open the
+  moment you do the thing on the card ("bank 40,000 in one run", "hit a ×8
+  combo"). No XP, no credits ([src/progress](src/progress/index.ts)).
+- **Leaderboards:** global per-map + per-mode boards backed by a tiny
+  Node/Postgres API ([server/](server/index.js)); the client degrades gracefully
+  offline. Future maps ship in the build behind [release flags](src/config/flags.ts)
+  the API can flip remotely.
 - **Four launch modes:** Drift Arena, Time Trial, Gymkhana (style through a gate
   course) and Survival (drift to keep your energy bar alive) — each a single
   `modes/` file, no `core/` changes.

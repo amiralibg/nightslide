@@ -22,5 +22,14 @@ export default defineConfig({
   server: {
     host: true,
     open: true,
+    // tooling can assign a port via PORT; default unchanged. (globalThis cast
+    // avoids pulling in @types/node for one line.)
+    port: Number((globalThis as { process?: { env?: Record<string, string> } }).process?.env?.PORT) || 5173,
+    // dev parity with the nginx proxy: run the api locally (cd server && npm
+    // start) and the game talks to it on the same origin, like production.
+    proxy: {
+      '/api': 'http://localhost:3000',
+      '/admin': 'http://localhost:3000',
+    },
   },
 });

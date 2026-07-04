@@ -1,0 +1,48 @@
+# NIGHTSLIDE — full stack, built for Dokploy (works on any compose host):
+#   web  nginx serving the built game, proxying /api and /admin → api
+#   api  leaderboard + flags + analytics + admin service (Node)
+#   db   postgres with a persistent volume
+#
+# Dokploy setup:
+#   1. New service → Compose → point at this repo (this file).
+#   2. Environment tab: set POSTGRES_PASSWORD and ADMIN_TOKEN (long random strings).
+#   3. Domains tab: attach your domain to service `web`, container port 80
+#      (Dokploy's Traefik terminates TLS — no ports mapping needed for that).
+# The `ports` mapping below is for plain-VPS / local testing; harmless to keep,
+# remove it if 8080 collides with something on the host.
+#
+# Release a flagged map live: open https://<domain>/admin, paste ADMIN_TOKEN,
+# flip the flag. (FLAGS env only seeds the initial DB state on first boot.)
+services:
+  web:
+    build: .
+    # Dokploy/Traefik routes to container port 80 via the Domains tab — no host
+    # port mapping needed. Uncomment for plain-VPS / local testing.
+    # ports:
+    #   - '8080:80'
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  api:
+    build: ./server
+    environment:
+      DATABASE_URL: postgres://nightslide:${POSTGRES_PASSWORD:-nightslide}@db:5432/nightslide
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      FLAGS: ${FLAGS:-}
+    depends_on:
+      - db
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nightslide
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nightslide}
+      POSTGRES_DB: nightslide
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,3 +1,5 @@
+import type { Milestone } from './unlocks';
+
 /**
  * Arena layouts. An arena is pure data — bounds, spawn, and a list of solid
  * rectangles (props/obstacles) the collision system resolves against. The
@@ -19,7 +21,8 @@ export interface SolidRect {
   sprite?: string;
   /** Sprite display scale relative to the collider footprint (default 1). */
   spriteScale?: number;
-  /** Sprite rotation in degrees (top-down; only use 0/180 to avoid aspect skew). */
+  /** Sprite rotation in degrees (top-down; 0/180 keep aspect; ±90 swaps it —
+   *  the Arena renderer compensates). */
   rot?: number;
 }
 
@@ -29,6 +32,18 @@ export interface FloorLine {
   y1: number;
   x2: number;
   y2: number;
+}
+
+/** Non-colliding trackside furniture (visual only — the world dressing that
+ *  makes a circuit read like a place: stands, trees, brake boards). */
+export interface Decor {
+  kind: 'tree' | 'grandstand' | 'board' | 'pitwall';
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  /** Board text (e.g. "100" brake marker). */
+  label?: string;
 }
 
 /** A closed racing circuit: control points of the centerline (smoothed into a
@@ -55,21 +70,25 @@ export interface ArenaConfig {
   curbs?: boolean;
   /** Ground surface under the whole world (default 'asphalt'). */
   floor?: 'asphalt' | 'grass';
-  /** A closed circuit ribbon (Speedway/GP). When set, the floor is grass and the
-   *  drivable asphalt follows this centerline; off-track loses grip. */
+  /** A closed circuit ribbon. When set, the floor is grass and the drivable
+   *  asphalt follows this centerline; off-track loses grip. */
   track?: TrackSpec;
   /** Painted floor markings (e.g. parking stalls), drawn above the tarmac. */
   lines?: FloorLine[];
+  /** Non-colliding trackside furniture (trees, stands, boards). */
+  decor?: Decor[];
   /** Mode ids this map offers (only the modes that make sense for it). */
   modes: string[];
-  /** Player level required to unlock (0 / absent = free). See src/progress. */
-  unlockLevel?: number;
+  /** Skill milestone that unlocks the map (absent = free). See src/progress. */
+  unlock?: Milestone;
+  /** Release flag gating the map (see flags.ts). Unset = released. */
+  flag?: string;
   /** Interior solid obstacles to drift around / off. */
   props: SolidRect[];
 }
 
-/** An open lot with a figure-eight pair of pillars + sweeping barriers — built
- *  for chaining slides with room to breathe. */
+/** An open lot built for chaining slides: a figure-eight core, a diamond of
+ *  transition pillars, and clipping cones — room to breathe, lines to link. */
 const driftArena: ArenaConfig = {
   id: 'drift-arena',
   name: 'Drift Arena',
@@ -84,12 +103,17 @@ const driftArena: ArenaConfig = {
     // central figure-eight tire stacks
     { x: 660, y: 558, w: 76, h: 76, kind: 'pillar', sprite: 'prop-tires' },
     { x: 1064, y: 558, w: 76, h: 76, kind: 'pillar', sprite: 'prop-tires' },
+    // outer transition pillars — turn the figure-eight into a diamond of lines
+    { x: 862, y: 260, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
+    { x: 862, y: 876, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
     // sweeping race barriers near the ends
     { x: 360, y: 300, w: 210, h: 62, kind: 'barrier', sprite: 'prop-barrier' },
     { x: 1230, y: 838, w: 210, h: 62, kind: 'barrier', sprite: 'prop-barrier' },
-    // a couple of cones for read / apex markers
-    { x: 840, y: 360, w: 30, h: 30, kind: 'barrier', sprite: 'prop-cone' },
-    { x: 900, y: 820, w: 30, h: 30, kind: 'barrier', sprite: 'prop-cone' },
+    // clipping cones for read / apex markers
+    { x: 560, y: 780, w: 30, h: 30, kind: 'barrier', sprite: 'prop-cone' },
+    { x: 1210, y: 390, w: 30, h: 30, kind: 'barrier', sprite: 'prop-cone' },
+    { x: 320, y: 940, w: 34, h: 34, kind: 'barrier', sprite: 'prop-barrel' },
+    { x: 1450, y: 230, w: 34, h: 34, kind: 'barrier', sprite: 'prop-barrel' },
   ],
 };
 
@@ -149,60 +173,172 @@ const parkingLot: ArenaConfig = {
   wallThickness: 26,
   curbs: false,
   modes: ['scoring', 'gymkhana', 'timetrial'],
-  unlockLevel: 2,
+  unlock: { kind: 'score', amount: 15_000 },
   lines: parkingLayout.lines,
   props: parkingLayout.props,
 };
 
-/** A flowing, Silverstone-inspired GP circuit: an asphalt ribbon over grass with a
- *  long main straight, fast sweeps and a top esses complex. Run wide onto the grass
- *  and you lose grip (no walls except a few tire barriers at the fast corners). */
+/** A proper drift GP circuit with a rhythm: a long pit straight, one monster
+ *  180° sweeper you can hold a full-angle drift through, a flowing esses
+ *  complex across the top, and a tightening double-apex final corner that
+ *  spits you back onto the straight. Run wide and the grass takes your grip. */
 const circuit: ArenaConfig = {
   id: 'circuit',
   name: 'Grand Prix',
-  blurb: 'A flowing GP circuit. Hold the line.',
-  width: 2800,
-  height: 1900,
-  spawn: { x: 820, y: 1520, heading: 0 }, // on the main straight, facing right
+  blurb: 'Sweeper, esses, double apex. Hold the angle.',
+  width: 3000,
+  height: 2000,
+  spawn: { x: 850, y: 1700, heading: 0 }, // on the main straight, facing right
   wallThickness: 28,
   curbs: false,
   floor: 'grass',
   modes: ['timetrial', 'scoring', 'survival'],
-  unlockLevel: 4,
+  unlock: { kind: 'combo', x: 5 },
   track: {
-    // gentle, flowing curves — every turn radius stays wider than the half-width
-    // so the ribbon (and its kerbs) never fold in on itself.
-    width: 200,
+    // every turn radius stays wider than the half-width so the ribbon (and its
+    // kerbs) never fold in on itself.
+    width: 220,
     centerline: [
-      { x: 600, y: 1520 }, // ── main straight (left→right)
-      { x: 1450, y: 1550 },
-      { x: 2150, y: 1500 },
-      { x: 2470, y: 1300 }, // Turn 1 — sweep up the right
-      { x: 2540, y: 950 },
-      { x: 2440, y: 600 },
-      { x: 2200, y: 400 }, // over the top (right→left)
-      { x: 1750, y: 360 },
-      { x: 1300, y: 400 }, // gentle esse
-      { x: 850, y: 360 },
-      { x: 520, y: 440 }, // top-left
-      { x: 340, y: 760 }, // left-hander down
-      { x: 330, y: 1150 },
-      { x: 470, y: 1420 }, // final sweep onto the straight
+      { x: 620, y: 1700 }, // ── main straight (left→right)
+      { x: 1350, y: 1720 },
+      { x: 2050, y: 1690 },
+      { x: 2480, y: 1560 }, // T1 — the monster sweeper, 180° up the right side
+      { x: 2720, y: 1280 },
+      { x: 2760, y: 940 },
+      { x: 2600, y: 660 },
+      { x: 2340, y: 510 }, // over the crest
+      { x: 2040, y: 470 }, // ── the esses: left-right-left rhythm section
+      { x: 1760, y: 620 },
+      { x: 1480, y: 440 },
+      { x: 1200, y: 590 },
+      { x: 920, y: 440 }, // last flick, opens onto the top-left
+      { x: 620, y: 430 },
+      { x: 400, y: 560 }, // top-left hook
+      { x: 300, y: 820 }, // down the left wall
+      { x: 310, y: 1120 },
+      { x: 420, y: 1380 }, // double-apex final corner…
+      { x: 500, y: 1560 }, // …tightens, then releases onto the straight
     ],
   },
-  // tire-wall barriers just outside the fastest corners (the only hard hits)
   props: [
-    { x: 2648, y: 918, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
-    { x: 2571, y: 1311, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
-    { x: 2283, y: 290, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
-    { x: 171, y: 703, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
+    // tire walls just off the fastest exits (the only hard hits out here)
+    { x: 2895, y: 920, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
+    { x: 2700, y: 460, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
+    { x: 150, y: 790, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
+    { x: 230, y: 1500, w: 64, h: 64, kind: 'pillar', sprite: 'prop-tires-white' },
+    // clipping cones on the esses + final-corner apexes (drift zone markers)
+    { x: 1746, y: 716, w: 28, h: 28, kind: 'barrier', sprite: 'prop-cone' },
+    { x: 1466, y: 344, w: 28, h: 28, kind: 'barrier', sprite: 'prop-cone' },
+    { x: 522, y: 1400, w: 28, h: 28, kind: 'barrier', sprite: 'prop-cone' },
   ],
+  decor: [
+    // grandstands facing the main straight + T1 entry
+    { kind: 'grandstand', x: 750, y: 1870, w: 560, h: 84 },
+    { kind: 'grandstand', x: 1500, y: 1870, w: 560, h: 84 },
+    { kind: 'grandstand', x: 2560, y: 1750, w: 340, h: 76 },
+    // pit wall inside the straight
+    { kind: 'pitwall', x: 700, y: 1544, w: 820, h: 14 },
+    // brake-marker boards into T1
+    { kind: 'board', x: 2210, y: 1810, label: '150' },
+    { kind: 'board', x: 2360, y: 1770, label: '100' },
+    { kind: 'board', x: 2490, y: 1700, label: '50' },
+    // tree lines — infield + around the far side
+    ...[
+      [1050, 1000], [1180, 940], [1330, 1010], [1490, 950], [1660, 1020], [1850, 960], [2010, 1050],
+      [700, 200], [880, 170], [1560, 180], [2120, 180], [2480, 200],
+      [90, 400], [80, 1650], [170, 1780], [2930, 1450], [2940, 620], [420, 120],
+    ].map(([x, y]) => ({ kind: 'tree' as const, x: x!, y: y! })),
+  ],
+};
+
+/** Shipping-container port: long steel corridors that force an S-weave, plus
+ *  scattered single containers as clipping walls. Tight, committed, industrial. */
+const docklands: ArenaConfig = {
+  id: 'docklands',
+  name: 'Docklands',
+  blurb: 'Container canyons. Commit to the gap.',
+  width: 2400,
+  height: 1600,
+  spawn: { x: 320, y: 1400, heading: 0 },
+  wallThickness: 26,
+  curbs: false,
+  modes: ['scoring', 'gymkhana', 'timetrial'],
+  unlock: { kind: 'score', amount: 100_000 },
+  flag: 'docklands',
+  props: [
+    // container walls — three staggered rows forming the S-weave
+    { x: 500, y: 400, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-1' },
+    { x: 650, y: 400, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-2' },
+    { x: 800, y: 400, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-3' },
+    { x: 1050, y: 760, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-2' },
+    { x: 1200, y: 760, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-1' },
+    { x: 1350, y: 760, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-3' },
+    { x: 500, y: 1120, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-3' },
+    { x: 650, y: 1120, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-1' },
+    { x: 800, y: 1120, w: 150, h: 56, kind: 'wall', sprite: 'prop-container-2' },
+    // lone containers, stood on end — clipping walls in the open east yard
+    { x: 1750, y: 300, w: 56, h: 150, kind: 'wall', sprite: 'prop-container-1', rot: 90 },
+    { x: 2000, y: 640, w: 56, h: 150, kind: 'wall', sprite: 'prop-container-2', rot: 90 },
+    { x: 1750, y: 1000, w: 56, h: 150, kind: 'wall', sprite: 'prop-container-3', rot: 90 },
+    // dock furniture
+    { x: 1450, y: 260, w: 66, h: 66, kind: 'pillar', sprite: 'prop-tires' },
+    { x: 1500, y: 1250, w: 66, h: 66, kind: 'pillar', sprite: 'prop-tires' },
+    { x: 2150, y: 1300, w: 34, h: 34, kind: 'barrier', sprite: 'prop-barrel' },
+    { x: 300, y: 760, w: 30, h: 30, kind: 'barrier', sprite: 'prop-cone' },
+    { x: 2100, y: 200, w: 34, h: 34, kind: 'barrier', sprite: 'prop-barrel' },
+  ],
+};
+
+/** A decommissioned runway: huge, fast and empty, with painted runway markings,
+ *  a cone slalom down the centreline and islands to orbit at each end. */
+function buildAirfield(): { props: SolidRect[]; lines: FloorLine[] } {
+  const props: SolidRect[] = [];
+  const lines: FloorLine[] = [];
+  // runway edge lines + dashed centreline (painted, non-colliding)
+  lines.push({ x1: 260, y1: 660, x2: 2940, y2: 660 });
+  lines.push({ x1: 260, y1: 1140, x2: 2940, y2: 1140 });
+  for (let x = 340; x < 2860; x += 150) lines.push({ x1: x, y1: 900, x2: x + 80, y2: 900 });
+  // threshold bars (piano keys) at both ends
+  for (let y = 700; y <= 1100; y += 50) {
+    lines.push({ x1: 300, y1: y, x2: 420, y2: y });
+    lines.push({ x1: 2780, y1: y, x2: 2900, y2: y });
+  }
+  // slalom cones down the runway
+  for (let i = 0; i < 6; i++) {
+    props.push({ x: 900 + i * 260, y: i % 2 === 0 ? 800 : 970, w: 30, h: 30, kind: 'barrier', sprite: 'prop-cone' });
+  }
+  // orbit islands at each end + apron furniture off-runway
+  props.push({ x: 560, y: 866, w: 70, h: 70, kind: 'pillar', sprite: 'prop-tires-white' });
+  props.push({ x: 2570, y: 866, w: 70, h: 70, kind: 'pillar', sprite: 'prop-tires-white' });
+  props.push({ x: 1350, y: 300, w: 210, h: 62, kind: 'barrier', sprite: 'prop-barrier' });
+  props.push({ x: 1640, y: 1440, w: 210, h: 62, kind: 'barrier', sprite: 'prop-barrier' });
+  props.push({ x: 700, y: 1350, w: 34, h: 34, kind: 'barrier', sprite: 'prop-barrel' });
+  props.push({ x: 2450, y: 380, w: 34, h: 34, kind: 'barrier', sprite: 'prop-barrel' });
+  return { props, lines };
+}
+const airfieldLayout = buildAirfield();
+const airfield: ArenaConfig = {
+  id: 'airfield',
+  name: 'Airfield',
+  blurb: 'A whole runway. Fourth-gear entries.',
+  width: 3200,
+  height: 1800,
+  spawn: { x: 500, y: 900, heading: 0 },
+  wallThickness: 28,
+  curbs: false,
+  modes: ['scoring', 'timetrial', 'survival'],
+  unlock: { kind: 'runs', count: 25 },
+  flag: 'airfield',
+  lines: airfieldLayout.lines,
+  props: airfieldLayout.props,
 };
 
 export const ARENAS = {
   'drift-arena': driftArena,
   'parking-lot': parkingLot,
   circuit: circuit,
+  docklands: docklands,
+  airfield: airfield,
 } as const;
 export type ArenaId = keyof typeof ARENAS;
 export const DEFAULT_ARENA: ArenaId = 'drift-arena';

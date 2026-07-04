@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
+  <!-- BRUTE — gunmetal muscle, orange drift livery, hood scoop. Nose +x. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#20242d"/>
+      <stop offset="0.28" stop-color="#3b4250"/>
+      <stop offset="0.5" stop-color="#565f70"/>
+      <stop offset="0.72" stop-color="#3b4250"/>
+      <stop offset="1" stop-color="#1b1f27"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#10151b"/>
+      <stop offset="0.7" stop-color="#1a2129"/>
+      <stop offset="1" stop-color="#465a68"/>
+    </linearGradient>
+  </defs>
+  <!-- wheels: fat rears half out of the arches -->
+  <g fill="#08090d">
+    <rect x="40" y="6" width="40" height="17" rx="6"/>
+    <rect x="40" y="97" width="40" height="17" rx="6"/>
+    <rect x="170" y="12" width="34" height="15" rx="5"/>
+    <rect x="170" y="93" width="34" height="15" rx="5"/>
+  </g>
+  <g fill="#3c4250">
+    <rect x="52" y="10" width="17" height="9" rx="3"/>
+    <rect x="52" y="101" width="17" height="9" rx="3"/>
+    <rect x="179" y="15" width="15" height="8" rx="3"/>
+    <rect x="179" y="96" width="15" height="8" rx="3"/>
+  </g>
+  <!-- body: broad slab with rear haunches -->
+  <path d="M 38 15
+           C 56 12, 76 11.5, 96 13.5
+           C 112 15, 126 15.5, 142 15
+           C 176 14, 202 19, 214 27
+           C 224 33, 224 87, 214 93
+           C 202 101, 176 106, 142 105
+           C 126 104.5, 112 105, 96 106.5
+           C 76 108.5, 56 108, 38 105
+           C 29 102.5, 29 17.5, 38 15 Z"
+        fill="url(#body)" stroke="#0e1116" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- rear arch flares -->
+  <path d="M 42 15.5 C 58 11, 80 11, 94 14.5 C 80 17.5, 58 17.5, 42 15.5 Z" fill="#20242d"/>
+  <path d="M 42 104.5 C 58 109, 80 109, 94 105.5 C 80 102.5, 58 102.5, 42 104.5 Z" fill="#20242d"/>
+  <!-- orange offset livery: twin stripes running off-centre -->
+  <g fill="#ff7a1a">
+    <path d="M 34 34 C 90 30, 160 31, 222 39 L 222 47 C 160 39, 90 38, 34 42 Z" opacity="0.95"/>
+    <path d="M 34 51 C 90 48, 160 49, 224 56 L 224 60.5 C 160 53.5, 90 52.5, 34 55.5 Z" opacity="0.95"/>
+  </g>
+  <!-- panel seams -->
+  <g stroke="#0e1116" stroke-width="1.8" opacity="0.6" fill="none">
+    <path d="M 160 18 C 162 42, 162 78, 160 102"/>
+    <path d="M 96 14 C 94 42, 94 78, 96 106"/>
+  </g>
+  <!-- cabin -->
+  <path d="M 100 28 C 122 25, 142 26, 156 31 C 162 39, 162 81, 156 89 C 142 94, 122 95, 100 92 C 92.5 83, 92.5 37, 100 28 Z"
+        fill="url(#glass)" stroke="#0a0e12" stroke-width="1.5"/>
+  <path d="M 105 37 C 122 34.5, 136 35, 146 38.5 C 150 45, 150 75, 146 81.5 C 136 85, 122 85.5, 105 83 C 100 75, 100 45, 105 37 Z"
+        fill="#3b4250"/>
+  <path d="M 105 37 C 122 34.5, 136 35, 146 38.5 L 146 43 C 136 39.5, 122 39, 105 41.5 Z" fill="#565f70" opacity="0.9"/>
+  <!-- roof number roundel -->
+  <circle cx="125" cy="60" r="12" fill="#eef0f2"/>
+  <circle cx="125" cy="60" r="12" fill="none" stroke="#ff7a1a" stroke-width="2.5"/>
+  <text x="125" y="66" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="16" font-weight="900" fill="#1b1f27">7</text>
+  <!-- windshield sheen -->
+  <path d="M 149 33.5 C 153.5 35, 156 36.5, 157 39 C 159 47.5, 159 72.5, 157 81 C 156 83.5, 153.5 85, 149 86.5 C 152 70, 152 50, 149 33.5 Z"
+        fill="#7fd4d0" opacity="0.26"/>
+  <!-- mirrors -->
+  <rect x="150" y="19" width="11" height="8" rx="3" fill="#20242d"/>
+  <rect x="150" y="93" width="11" height="8" rx="3" fill="#20242d"/>
+  <!-- hood scoop -->
+  <path d="M 178 47 C 188 45.5, 198 45.5, 206 47 C 208 51, 208 69, 206 73 C 198 74.5, 188 74.5, 178 73 C 176 69, 176 51, 178 47 Z"
+        fill="#14171d" stroke="#0e1116" stroke-width="1.5"/>
+  <path d="M 180 50 L 204 50 L 204 55 L 180 55 Z" fill="#06070a"/>
+  <!-- headlights -->
+  <g fill="#fdfbff">
+    <rect x="208" y="33" width="9" height="12" rx="2.5"/>
+    <rect x="208" y="75" width="9" height="12" rx="2.5"/>
+  </g>
+  <!-- tail panel + lights -->
+  <rect x="31" y="26" width="6" height="68" rx="2.5" fill="#14171d"/>
+  <g fill="#ff3b30">
+    <rect x="32" y="30" width="4.5" height="22" rx="2"/>
+    <rect x="32" y="68" width="4.5" height="22" rx="2"/>
+  </g>
+</svg>

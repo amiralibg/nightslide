@@ -57,6 +57,7 @@ export class BootScene extends Phaser.Scene {
     this.makeGrassTexture();
     this.makeTireStackTexture();
     this.makeBarrierTexture();
+    this.makeContainerTextures();
     this.makePixelTexture();
     this.scene.start('game');
   }
@@ -240,8 +241,12 @@ export class BootScene extends Phaser.Scene {
     const w = 256;
     const h = 40;
     const g = this.add.graphics();
-    g.fillGradientStyle(0x2a313a, 0x2a313a, 0x141a20, 0x141a20, 1, 1, 1, 1);
+    // solid base + darker lower band (fillGradientStyle doesn't rasterise into
+    // generateTexture on the Beam renderer)
+    g.fillStyle(0x2a313a, 1);
     g.fillRoundedRect(0, 0, w, h, 5);
+    g.fillStyle(0x141a20, 1);
+    g.fillRect(2, h * 0.55, w - 4, h * 0.45 - 2);
     // diagonal hazard chevrons — solid amber stripe with a darker edge so each
     // chevron reads as a beveled reflective panel under the night lights.
     const sw = 16;
@@ -270,6 +275,46 @@ export class BootScene extends Phaser.Scene {
     this.textures.get('barrier').setFilter(Phaser.Textures.FilterMode.LINEAR);
   }
 
+  /** Shipping containers (Docklands): corrugated steel box, three paint jobs. */
+  private makeContainerTextures(): void {
+    const w = 300;
+    const h = 112;
+    const paints: Array<[number, number]> = [
+      [0x8a3324, 0x5c2118], // rust red
+      [0x1f4e79, 0x143450], // cargo blue
+      [0x2e6b4f, 0x1d4634], // freight green
+    ];
+    paints.forEach(([base, dark], i) => {
+      const g = this.add.graphics();
+      // body with a light-to-dark roll faked in bands (fillGradientStyle doesn't
+      // rasterise into generateTexture on the Beam renderer)
+      g.fillStyle(base, 1);
+      g.fillRoundedRect(0, 0, w, h, 6);
+      g.fillStyle(shadeInt(base, 1.35), 1);
+      g.fillRect(4, 4, w - 8, h * 0.3);
+      g.fillStyle(dark, 1);
+      g.fillRect(4, h * 0.68, w - 8, h * 0.32 - 4);
+      // corrugation ribs along the length
+      g.lineStyle(3, dark, 0.55);
+      for (let x = 18; x < w - 12; x += 14) g.lineBetween(x, 6, x, h - 6);
+      // end caps (door end gets hinge bars)
+      g.fillStyle(dark, 1);
+      g.fillRect(0, 3, 12, h - 6);
+      g.fillRect(w - 12, 3, 12, h - 6);
+      g.lineStyle(2, shadeInt(base, 1.6), 0.8);
+      g.lineBetween(w - 8, 8, w - 8, h - 8);
+      g.lineBetween(w - 4, 8, w - 4, h - 8);
+      // top highlight + outline
+      g.fillStyle(0xffffff, 0.1);
+      g.fillRect(6, 8, w - 12, 10);
+      g.lineStyle(3, 0x0a0e12, 1);
+      g.strokeRoundedRect(1.5, 1.5, w - 3, h - 3, 6);
+      g.generateTexture(`prop-container-${i + 1}`, w, h);
+      g.destroy();
+      this.textures.get(`prop-container-${i + 1}`).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    });
+  }
+
   /** 1x1 white pixel for tints/speed-lines. */
   private makePixelTexture(): void {
     const g = this.add.graphics();
@@ -278,4 +323,10 @@ export class BootScene extends Phaser.Scene {
     g.generateTexture('pixel', 1, 1);
     g.destroy();
   }
+}
+
+/** Multiply RGB by `f` (f<1 darkens, f>1 lightens), clamped per channel. */
+function shadeInt(color: number, f: number): number {
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return (c((color >> 16) & 0xff) << 16) | (c((color >> 8) & 0xff) << 8) | c(color & 0xff);
 }

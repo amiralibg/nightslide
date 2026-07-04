@@ -1,4 +1,5 @@
 import { createGame, GAME_EVENTS, type GameReadyPayload } from './game';
+import { syncFlags } from './net/leaderboard';
 import { mountShell } from './shell';
 
 /**
@@ -13,6 +14,9 @@ const shellRoot = document.getElementById('shell-root');
 if (!shellRoot) throw new Error('#shell-root missing from index.html');
 
 const game = createGame('game-root');
+
+// pull release-flag overrides (fire-and-forget; offline just keeps defaults)
+void syncFlags();
 
 // The HUD/overlay can subscribe immediately; events start flowing once the
 // scene reports ready.

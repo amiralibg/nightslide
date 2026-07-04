@@ -87,6 +87,8 @@ export class Survival implements GameMode {
       title: 'Survival',
       headline: formatTime(this.aliveMs),
       isNewBest,
+      completed: this.dead,
+      timeMs: this.aliveMs > 0 ? this.aliveMs : undefined,
       stats: [
         { label: 'Survived', value: formatTime(this.aliveMs), highlight: true },
         { label: 'Best', value: this.best > 0 ? formatTime(this.best) : '—' },

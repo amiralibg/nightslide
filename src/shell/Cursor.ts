@@ -1,53 +1,48 @@
-import gsap from 'gsap';
-
 /**
- * Cursor — a custom single-ring cursor that eases behind the pointer and swells
- * over interactive elements (anything marked `data-cursor="hover"`). Disabled on
- * touch devices, where it just gets out of the way.
+ * Cursor — a precise crosshair dot that tracks the pointer 1:1 (no easing lag),
+ * plus corner brackets that snap out around it over interactive elements
+ * (anything marked `data-cursor="hover"`). Flat, sharp, race-timing style —
+ * no rings, no glow, no float. Disabled on touch devices.
  */
 export class Cursor {
-  private readonly ring: HTMLDivElement;
-  private readonly setRingX: (v: number) => void;
-  private readonly setRingY: (v: number) => void;
-  private readonly enabled: boolean;
+  private readonly dot: HTMLDivElement;
+  private readonly box: HTMLDivElement;
 
   constructor() {
-    this.enabled = window.matchMedia('(pointer: fine)').matches;
+    const enabled = window.matchMedia('(pointer: fine)').matches;
+    this.dot = el('cursor-dot');
+    this.box = el('cursor-box');
+    document.body.append(this.dot, this.box);
+    if (!enabled) return;
 
-    this.ring = el('cursor-ring');
-    document.body.append(this.ring);
-    if (this.enabled) document.body.classList.add('has-custom-cursor');
-
-    // ring tracks the pointer closely (snappy enough to stay precise)
-    this.setRingX = gsap.quickTo(this.ring, 'x', { duration: 0.14, ease: 'power3' });
-    this.setRingY = gsap.quickTo(this.ring, 'y', { duration: 0.14, ease: 'power3' });
-
-    if (this.enabled) {
-      window.addEventListener('pointermove', this.onMove, { passive: true });
-      window.addEventListener('pointerover', this.onOver, { passive: true });
-      window.addEventListener('pointerout', this.onOut, { passive: true });
-      window.addEventListener('pointerdown', this.onDown, { passive: true });
-      window.addEventListener('pointerup', this.onUp, { passive: true });
-    }
+    document.body.classList.add('has-custom-cursor');
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        // 1:1 tracking — precision beats swagger for a pointer
+        const t = `translate(${e.clientX}px, ${e.clientY}px)`;
+        this.dot.style.transform = t;
+        this.box.style.transform = t;
+      },
+      { passive: true },
+    );
+    window.addEventListener(
+      'pointerover',
+      (e) => {
+        if ((e.target as HTMLElement)?.closest('[data-cursor="hover"]')) this.box.classList.add('cursor-box--hover');
+      },
+      { passive: true },
+    );
+    window.addEventListener(
+      'pointerout',
+      (e) => {
+        if ((e.target as HTMLElement)?.closest('[data-cursor="hover"]')) this.box.classList.remove('cursor-box--hover');
+      },
+      { passive: true },
+    );
+    window.addEventListener('pointerdown', () => this.box.classList.add('cursor-box--down'), { passive: true });
+    window.addEventListener('pointerup', () => this.box.classList.remove('cursor-box--down'), { passive: true });
   }
-
-  private readonly onMove = (e: PointerEvent) => {
-    this.setRingX(e.clientX);
-    this.setRingY(e.clientY);
-  };
-
-  private readonly onOver = (e: PointerEvent) => {
-    if ((e.target as HTMLElement)?.closest('[data-cursor="hover"]')) {
-      this.ring.classList.add('cursor-ring--hover');
-    }
-  };
-  private readonly onOut = (e: PointerEvent) => {
-    if ((e.target as HTMLElement)?.closest('[data-cursor="hover"]')) {
-      this.ring.classList.remove('cursor-ring--hover');
-    }
-  };
-  private readonly onDown = () => this.ring.classList.add('cursor-ring--down');
-  private readonly onUp = () => this.ring.classList.remove('cursor-ring--down');
 }
 
 function el(cls: string): HTMLDivElement {

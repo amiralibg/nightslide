@@ -12,6 +12,8 @@ export * from './timeTrial';
 export * from './cars';
 export * from './survival';
 export * from './gymkhana';
+export * from './unlocks';
+export * from './flags';
 
 /** Global feel/runtime constants that don't belong to a single subsystem. */
 export const RUNTIME = {

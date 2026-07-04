@@ -2,16 +2,17 @@ import type Phaser from 'phaser';
 import gsap from 'gsap';
 import { DEFAULT_ARENA, DEFAULT_CAR } from '../config';
 import { GAME_EVENTS, type HUDModel, type JuiceCue, type ResultsModel, type TelemetryPayload, type UiSoundName } from '../game';
+import { postEvent, rankableValue, submitScore } from '../net/leaderboard';
 import { progress } from '../progress';
 import { Cursor } from './Cursor';
 import { Hud } from './Hud';
 import { playIntro } from './Intro';
 import { ScorePopups } from './ScorePopups';
-import { buildLanding, buildModeSelect, buildPause, buildResults } from './screens';
+import { buildLanding, buildLeaderboard, buildModeSelect, buildPause, buildResults } from './screens';
 import { TouchControls } from './TouchControls';
 import type { Nav } from './ui';
 
-type ScreenState = 'intro' | 'landing' | 'modeselect' | 'playing' | 'paused' | 'results';
+type ScreenState = 'intro' | 'landing' | 'modeselect' | 'boards' | 'playing' | 'paused' | 'results';
 
 /**
  * ShellApp — the premium DOM layer and the only thing that talks to the game
@@ -32,6 +33,8 @@ export class ShellApp implements Nav {
   private selectedArena: string = DEFAULT_ARENA;
   private currentMode = 'scoring';
   private hintTimer: number | undefined;
+  /** Highest combo multiplier seen this run (feeds milestone unlocks). */
+  private maxComboX = 1;
 
   constructor(
     root: HTMLElement,
@@ -75,7 +78,12 @@ export class ShellApp implements Nav {
 
   private wireBus(): void {
     this.bus.on(GAME_EVENTS.hud, (m: HUDModel) => {
-      if (this.state === 'playing' || this.state === 'paused') this.hud.render(m);
+      if (this.state === 'playing' || this.state === 'paused') {
+        this.hud.render(m);
+        for (const w of m.widgets) {
+          if (w.kind === 'multiplier' && w.value > this.maxComboX) this.maxComboX = w.value;
+        }
+      }
     });
     this.bus.on(GAME_EVENTS.telemetry, (t: TelemetryPayload) => {
       if (this.state === 'playing' || this.state === 'paused') this.hud.renderTelemetry(t);
@@ -115,14 +123,18 @@ export class ShellApp implements Nav {
     this.bus.emit(GAME_EVENTS.cmdSelectArena, { arenaId });
   }
 
-  buyCar(carId: string): boolean {
-    return progress.buyCar(carId);
+  openLeaderboard(): void {
+    this.ui('whoosh');
+    this.state = 'boards';
+    void this.swap(buildLeaderboard(this, this.selectedArena, this.currentMode));
   }
 
   selectMode(modeId: string): void {
     this.ui('whoosh');
     this.state = 'playing';
     this.currentMode = modeId;
+    this.maxComboX = 1;
+    postEvent('run_start', { map: this.selectedArena, mode: modeId, car: this.selectedCar });
     this.bus.emit(GAME_EVENTS.cmdStart, { modeId, carId: this.selectedCar, arenaId: this.selectedArena });
     void this.swap(null);
     this.hud.setVisible(true);
@@ -138,6 +150,7 @@ export class ShellApp implements Nav {
 
   restart(): void {
     this.state = 'playing';
+    this.maxComboX = 1;
     this.bus.emit(GAME_EVENTS.cmdRestart);
     void this.swap(null);
     this.hud.setVisible(true);
@@ -169,13 +182,26 @@ export class ShellApp implements Nav {
     this.state = 'results';
     this.hud.setVisible(false);
     this.showHint(false);
-    const payout = progress.applyResult(model, {
-      modeId: this.currentMode,
-      arenaId: this.selectedArena,
-      carId: this.selectedCar,
-      isNewBest: !!model.isNewBest,
-    });
-    void this.swap(buildResults(this, model, payout));
+    const unlocks = progress.applyResult(model, { modeId: this.currentMode, maxComboX: this.maxComboX });
+    const value = rankableValue(this.currentMode, model);
+    postEvent('run_end', { map: this.selectedArena, mode: this.currentMode, car: this.selectedCar, value: value ?? undefined });
+    void this.swap(
+      buildResults(this, model, {
+        unlocks,
+        rankable: value != null,
+        submit: () =>
+          value == null
+            ? Promise.resolve(null)
+            : submitScore({
+                name: progress.playerName,
+                key: progress.playerKey,
+                map: this.selectedArena,
+                mode: this.currentMode,
+                car: this.selectedCar,
+                value,
+              }),
+      }),
+    );
   }
 
   // ── transitions ───────────────────────────────────────────────────────────────

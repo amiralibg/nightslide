@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { COLORS, RUNTIME, type ArenaConfig, type SolidRect, type TrackSpec } from '../../config';
+import { COLORS, RUNTIME, type ArenaConfig, type Decor, type SolidRect, type TrackSpec } from '../../config';
 
 type Pt = { x: number; y: number };
 
@@ -88,7 +88,7 @@ export class Arena {
 
     if (this.config.curbs !== false) this.drawCurbs(width, height, wallThickness);
 
-    // props
+    for (const d of this.config.decor ?? []) this.drawDecor(d);
     for (const p of this.props) this.drawProp(p);
   }
 
@@ -155,6 +155,18 @@ export class Arena {
         ribbon.fillRect(lerp(ax, bx, u) - 1, lerp(ay, by, u) - 1, 2, 2);
       }
     }
+    // worn racing groove — a darker band along the driven line, filled as
+    // quads between scaled-in edge points (thick strokes fan at the joints)
+    ribbon.fillStyle(0x424852, 0.35);
+    const groove = (edge: Pt[], i: number) => {
+      const c = this.centerline[i]!;
+      const e = edge[i]!;
+      return { x: c.x + (e.x - c.x) * 0.45, y: c.y + (e.y - c.y) * 0.45 };
+    };
+    for (let i = 0; i < m; i++) {
+      const j = (i + 1) % m;
+      ribbon.fillPoints(vpts([groove(this.outer, i), groove(this.outer, j), groove(this.inner, j), groove(this.inner, i)]), true);
+    }
     // faint dashed centre line
     ribbon.lineStyle(2, 0x767d88, 0.3);
     for (let i = 0; i < m; i += 2) {
@@ -167,7 +179,67 @@ export class Arena {
     this.drawTrackCurbs();
     this.drawStartFinish();
 
+    for (const d of this.config.decor ?? []) this.drawDecor(d);
     for (const p of this.props) this.drawProp(p);
+  }
+
+  /** Non-colliding trackside furniture — the dressing that makes a circuit
+   *  read like a place. Cheap flat shapes; all tracked for teardown. */
+  private drawDecor(d: Decor): void {
+    const g = this.scene.add.graphics().setDepth(2);
+    this.track(g);
+    if (d.kind === 'tree') {
+      // canopy: two offset discs + a darker rim (reads round from top-down)
+      g.fillStyle(0x000000, 0.25);
+      g.fillCircle(d.x + 8, d.y + 10, 30);
+      g.fillStyle(0x1d3318, 1);
+      g.fillCircle(d.x, d.y, 30);
+      g.fillStyle(0x2a4a20, 1);
+      g.fillCircle(d.x - 6, d.y - 7, 22);
+      g.lineStyle(2, 0x14240f, 0.9);
+      g.strokeCircle(d.x, d.y, 30);
+    } else if (d.kind === 'grandstand') {
+      const w = d.w ?? 400;
+      const h = d.h ?? 80;
+      g.fillStyle(0x000000, 0.3);
+      g.fillRect(d.x + 5, d.y + 7, w, h);
+      g.fillStyle(0x1a2028, 1);
+      g.fillRect(d.x, d.y, w, h);
+      // seat rows (alternating strips) + a scatter of crowd dots
+      for (let r = 0; r < 4; r++) {
+        g.fillStyle(r % 2 === 0 ? 0x242c36 : 0x1e252e, 1);
+        g.fillRect(d.x + 4, d.y + 8 + r * ((h - 16) / 4), w - 8, (h - 16) / 4 - 3);
+      }
+      for (let i = 0; i < w / 9; i++) {
+        g.fillStyle([0xffa033, 0x34d1c4, 0x97a4b0, 0xe8503a][i % 4]!, 0.55);
+        g.fillCircle(d.x + 8 + Math.random() * (w - 16), d.y + 10 + Math.random() * (h - 20), 2.2);
+      }
+      // roofline edge facing the track
+      g.fillStyle(0x3a444e, 1);
+      g.fillRect(d.x, d.y - 4, w, 5);
+    } else if (d.kind === 'pitwall') {
+      const w = d.w ?? 600;
+      const h = d.h ?? 14;
+      g.fillStyle(0x000000, 0.3);
+      g.fillRect(d.x + 3, d.y + 4, w, h);
+      g.fillStyle(0x757d87, 1);
+      g.fillRect(d.x, d.y, w, h);
+      g.fillStyle(0x646c76, 1);
+      for (let x = d.x; x < d.x + w; x += 46) g.fillRect(x, d.y, 23, h);
+    } else {
+      // brake-marker board: white card on a post with the distance number
+      g.fillStyle(0x000000, 0.3);
+      g.fillRect(d.x + 3, d.y + 4, 34, 26);
+      g.fillStyle(0xe8edf1, 1);
+      g.fillRect(d.x, d.y, 34, 26);
+      g.lineStyle(2, 0xe8503a, 1);
+      g.strokeRect(d.x + 1, d.y + 1, 32, 24);
+      const label = this.scene.add
+        .text(d.x + 17, d.y + 13, d.label ?? '', { fontFamily: 'Arial Black, Arial', fontSize: '13px', color: '#0b0f14' })
+        .setOrigin(0.5)
+        .setDepth(2);
+      this.track(label);
+    }
   }
 
   /** Sample a smooth closed centerline (Catmull-Rom) + its edge polylines. */
@@ -203,24 +275,48 @@ export class Arena {
     }
   }
 
-  /** Red/white kerbs running along both edges of the ribbon, drawn as thick
+  /** Track edges: a continuous thin white line everywhere, plus red/white kerbs
+   *  only where the track actually TURNS (curvature above a threshold) — reads
+   *  like a real circuit instead of a candy-striped ring. Drawn as thick
    *  alternating-colour line segments that hug the edge polyline (robust — no
    *  quad winding artefacts at corners). */
   private drawTrackCurbs(): void {
     const g = this.scene.add.graphics().setDepth(2);
     this.track(g);
-    const kerbW = 10;
-    const stripe = (edge: Pt[]) => {
-      const m = edge.length;
+    const m = this.centerline.length;
+    // true curvature (heading change per px of arc) — kerbs where radius < ~450px
+    const curvy: boolean[] = [];
+    for (let i = 0; i < m; i++) {
+      const a = this.centerline[(i - 1 + m) % m]!;
+      const b = this.centerline[i]!;
+      const c = this.centerline[(i + 1) % m]!;
+      const h1 = Math.atan2(b.y - a.y, b.x - a.x);
+      const h2 = Math.atan2(c.y - b.y, c.x - b.x);
+      let dh = h2 - h1;
+      while (dh > Math.PI) dh -= Math.PI * 2;
+      while (dh < -Math.PI) dh += Math.PI * 2;
+      const arc = (Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - b.x, c.y - b.y)) / 2 || 1;
+      curvy.push(Math.abs(dh) / arc > 1 / 450);
+    }
+    const paint = (edge: Pt[]) => {
+      // continuous white edge line
+      g.lineStyle(4, 0xd8dde3, 0.5);
       for (let i = 0; i < m; i++) {
         const a = edge[i]!;
         const b = edge[(i + 1) % m]!;
-        g.lineStyle(kerbW, i % 2 === 0 ? COLORS.danger : COLORS.textHi, 0.85);
+        g.lineBetween(a.x, a.y, b.x, b.y);
+      }
+      // kerbs at the corners only
+      for (let i = 0; i < m; i++) {
+        if (!curvy[i]) continue;
+        const a = edge[i]!;
+        const b = edge[(i + 1) % m]!;
+        g.lineStyle(12, i % 2 === 0 ? COLORS.danger : COLORS.textHi, 0.9);
         g.lineBetween(a.x, a.y, b.x, b.y);
       }
     };
-    stripe(this.outer);
-    stripe(this.inner);
+    paint(this.outer);
+    paint(this.inner);
   }
 
   /** Checkered start/finish band across the ribbon nearest the spawn. */
@@ -314,7 +410,10 @@ export class Arena {
       const w = p.w * scale;
       const h = p.h * scale;
       this.track(this.scene.add.ellipse(cx + 3, cy + 5, w * 0.92, h * 0.7, 0x000000, 0.28).setDepth(3));
-      const img = this.scene.add.image(cx, cy, p.sprite).setDepth(4).setDisplaySize(w, h);
+      const img = this.scene.add.image(cx, cy, p.sprite).setDepth(4);
+      // ±90° stands the sprite on end — swap the display axes so the art isn't skewed
+      const sideways = p.rot === 90 || p.rot === -90 || p.rot === 270;
+      img.setDisplaySize(sideways ? h : w, sideways ? w : h);
       if (p.rot) img.setAngle(p.rot);
       this.track(img);
       return;

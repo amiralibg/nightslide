@@ -68,9 +68,28 @@ const parkingLot: GymkhanaConfig = {
   bestStorageKey: 'nightslide:best-gymkhana-parking',
 };
 
+/** Docklands — style run through the container canyons and around the yard. */
+const docklands: GymkhanaConfig = {
+  gates: [
+    { x: 1200, y: 1400 },
+    { x: 650, y: 950 },
+    { x: 1150, y: 600 },
+    { x: 650, y: 250 },
+    { x: 1500, y: 400 },
+    { x: 1880, y: 480 },
+    { x: 1900, y: 900 },
+    { x: 1500, y: 1250 },
+  ],
+  gateRadius: 66,
+  startSpeed: 25,
+  ...SCORING,
+  bestStorageKey: 'nightslide:best-gymkhana-docklands',
+};
+
 export const GYMKHANA_COURSES: Record<string, GymkhanaConfig> = {
   'drift-arena': driftArena,
   'parking-lot': parkingLot,
+  docklands,
 };
 
 /** The Gymkhana course for an arena (falls back to the Drift Arena). */

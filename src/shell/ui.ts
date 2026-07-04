@@ -12,9 +12,8 @@ export interface Nav {
   backToLanding(): void;
   selectCar(carId: string): void;
   selectArena(arenaId: string): void;
-  /** Attempt to buy a car with credits; returns true if it's unlocked afterwards. */
-  buyCar(carId: string): boolean;
   selectMode(modeId: string): void;
+  openLeaderboard(): void;
   resume(): void;
   restart(): void;
   endRun(): void;

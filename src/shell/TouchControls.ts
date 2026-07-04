@@ -2,11 +2,12 @@ import type Phaser from 'phaser';
 import { GAME_EVENTS, type DriveActions } from '../game';
 
 /**
- * On-screen touch controls for mobile — a split layout that fits a drift game
- * far better than a 2-axis stick: the LEFT thumb steers (relative horizontal
- * drag → analog −1..1), the RIGHT thumb pins throttle + triggers the handbrake
- * (the drift initiator). Throttle is a held button, not part of the steer axis,
- * so the player never fights diagonals.
+ * On-screen touch controls for mobile. Steering is TWO BIG HOLD BUTTONS
+ * (◀ / ▶) — the same digital input as keyboard A/D, which the physics already
+ * smooths through `steerRate`, so it ramps naturally instead of snapping. A
+ * drag-slider was tried first and was hard to keep centred mid-drift; buttons
+ * give the thumb a fixed home. Right side: GAS pinned under the thumb, DRIFT
+ * (handbrake) above it, REV tucked left.
  *
  * Pure DOM. It talks to the game only over the bus (cmdTouchDrive /
  * cmdTouchAction) — it never reaches into the scene. Shown only on touch
@@ -15,31 +16,30 @@ import { GAME_EVENTS, type DriveActions } from '../game';
 export class TouchControls {
   private readonly root: HTMLDivElement;
   private readonly drive: Partial<DriveActions> = { throttle: 0, brake: 0, steer: 0, handbrake: false };
-  private steerOrigin = 0;
-
-  /** Pixels of horizontal drag for full lock. */
-  private static readonly FULL_LOCK_PX = 90;
+  private steerL = false;
+  private steerR = false;
 
   constructor(parent: HTMLElement, private readonly bus: Phaser.Events.EventEmitter) {
     this.root = document.createElement('div');
     this.root.className = 'touch-controls touch-controls--hidden';
     this.root.innerHTML = `
-      <div class="tc-steer" aria-label="Steer">
-        <div class="tc-steer__knob"></div>
-        <span class="tc-steer__hint">STEER</span>
+      <div class="tc-steer">
+        <button class="tc-key tc-key--l" aria-label="Steer left">◀</button>
+        <button class="tc-key tc-key--r" aria-label="Steer right">▶</button>
       </div>
       <button class="tc-pause" aria-label="Pause">II</button>
-      <div class="tc-pedals">
-        <button class="tc-btn tc-btn--hand" aria-label="Handbrake">DRIFT</button>
-        <button class="tc-btn tc-btn--rev" aria-label="Brake / reverse">REV</button>
-        <button class="tc-btn tc-btn--gas" aria-label="Throttle">GAS</button>
+      <div class="tc-cluster">
+        <button class="tc-key tc-key--hand" aria-label="Handbrake">DRIFT</button>
+        <button class="tc-key tc-key--rev" aria-label="Brake / reverse">REV</button>
+        <button class="tc-key tc-key--gas" aria-label="Throttle">GAS</button>
       </div>`;
     parent.appendChild(this.root);
 
-    this.wireSteer(this.root.querySelector('.tc-steer') as HTMLElement);
-    this.wireHold(this.root.querySelector('.tc-btn--gas') as HTMLElement, 'throttle', 1);
-    this.wireHold(this.root.querySelector('.tc-btn--rev') as HTMLElement, 'brake', 1);
-    this.wireHold(this.root.querySelector('.tc-btn--hand') as HTMLElement, 'handbrake', true);
+    this.wireSteerKey(this.root.querySelector('.tc-key--l') as HTMLElement, 'L');
+    this.wireSteerKey(this.root.querySelector('.tc-key--r') as HTMLElement, 'R');
+    this.wireHold(this.root.querySelector('.tc-key--gas') as HTMLElement, 'throttle', 1);
+    this.wireHold(this.root.querySelector('.tc-key--rev') as HTMLElement, 'brake', 1);
+    this.wireHold(this.root.querySelector('.tc-key--hand') as HTMLElement, 'handbrake', true);
     (this.root.querySelector('.tc-pause') as HTMLElement).addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.bus.emit(GAME_EVENTS.cmdTouchAction, 'pause');
@@ -63,41 +63,32 @@ export class TouchControls {
     this.drive.brake = 0;
     this.drive.steer = 0;
     this.drive.handbrake = false;
+    this.steerL = false;
+    this.steerR = false;
+    this.root.querySelectorAll('.tc-key--on').forEach((b) => b.classList.remove('tc-key--on'));
     this.emit();
-    (this.root.querySelector('.tc-steer__knob') as HTMLElement).style.transform = 'translateX(0)';
   }
 
   private emit(): void {
     this.bus.emit(GAME_EVENTS.cmdTouchDrive, { ...this.drive });
   }
 
-  /** Relative-drag steering: touch anywhere in the pad, slide left/right. */
-  private wireSteer(pad: HTMLElement): void {
-    const knob = pad.querySelector('.tc-steer__knob') as HTMLElement;
-    let active = -1; // pointerId
-    pad.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      active = e.pointerId;
-      this.steerOrigin = e.clientX;
-      pad.setPointerCapture(e.pointerId);
-    });
-    pad.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== active) return;
-      const dx = e.clientX - this.steerOrigin;
-      const s = Math.max(-1, Math.min(1, dx / TouchControls.FULL_LOCK_PX));
-      this.drive.steer = s;
-      knob.style.transform = `translateX(${s * 40}px)`;
-      this.emit();
-    });
-    const end = (e: PointerEvent) => {
-      if (e.pointerId !== active) return;
-      active = -1;
-      this.drive.steer = 0;
-      knob.style.transform = 'translateX(0)';
+  /** Hold-to-steer. Both held = straight (like A+D on keyboard). */
+  private wireSteerKey(btn: HTMLElement, side: 'L' | 'R'): void {
+    const set = (on: boolean) => {
+      if (side === 'L') this.steerL = on;
+      else this.steerR = on;
+      btn.classList.toggle('tc-key--on', on);
+      this.drive.steer = (this.steerR ? 1 : 0) - (this.steerL ? 1 : 0);
       this.emit();
     };
-    pad.addEventListener('pointerup', end);
-    pad.addEventListener('pointercancel', end);
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      set(true);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
+      btn.addEventListener(ev, () => set(false));
+    }
   }
 
   /** A button that sets `key` while held. */
@@ -105,12 +96,12 @@ export class TouchControls {
     const press = (e: PointerEvent) => {
       e.preventDefault();
       this.drive[key] = on;
-      btn.classList.add('tc-btn--on');
+      btn.classList.add('tc-key--on');
       this.emit();
     };
     const release = () => {
       this.drive[key] = (typeof on === 'number' ? 0 : false) as DriveActions[K];
-      btn.classList.remove('tc-btn--on');
+      btn.classList.remove('tc-key--on');
       this.emit();
     };
     btn.addEventListener('pointerdown', press);

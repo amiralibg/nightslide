@@ -104,6 +104,8 @@ export class TimeTrial implements GameMode {
       title: 'Time Trial',
       headline: formatTime(this.finished ? this.elapsedMs : 0),
       isNewBest,
+      completed: this.finished,
+      timeMs: this.finished ? this.elapsedMs : undefined,
       stats: [
         { label: 'Time', value: formatTime(this.elapsedMs), highlight: true },
         { label: 'Best', value: this.best > 0 ? formatTime(this.best) : '—' },

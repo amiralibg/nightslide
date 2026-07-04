@@ -98,6 +98,10 @@ export interface ResultsModel {
   /** Pre-formatted headline string (e.g. a lap time); takes precedence over `score`. */
   headline?: string;
   isNewBest?: boolean;
+  /** For objective modes (Time Trial): whether the course was actually finished. */
+  completed?: boolean;
+  /** The run's best time in ms (Time Trial) — what the leaderboard ranks on. */
+  timeMs?: number;
   stats: Array<{ label: string; value: string; highlight?: boolean }>;
 }
 
