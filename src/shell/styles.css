@@ -473,6 +473,7 @@ body {
   overscroll-behavior-y: contain;
   pointer-events: auto;
   padding: clamp(20px, 5vw, 64px);
+  overflow-x: hidden;
 }
 
 /* ── buttons ──────────────────────────────────────────────────────────────── */
@@ -655,7 +656,9 @@ body {
   background: rgba(5, 7, 10, 0.66);
 }
 .shelf {
-  width: min(980px, 94vw);
+  /* 100%, not vw — the screen's own padding already provides the margins,
+     and vw + padding is what caused the mobile horizontal scroll */
+  width: min(980px, 100%);
   display: flex;
   flex-direction: column;
   gap: clamp(26px, 4vh, 40px);
@@ -1052,7 +1055,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  width: min(440px, 92vw);
+  width: min(440px, 100%);
   padding: 38px 32px;
   background: var(--panel);
   border: 1px solid var(--grid);
@@ -1273,8 +1276,8 @@ body {
   top: clamp(10px, 2.6vw, 16px);
   left: 50%;
   transform: translateX(-50%);
-  width: 42px;
-  height: 34px;
+  width: 52px;
+  height: 40px;
   font-family: var(--font-pixel);
   font-size: 16px;
   color: var(--text-mid);
@@ -1290,45 +1293,92 @@ body.touch-active .hud__brand {
 }
 
 /* touch HUD: everything compact along the TOP edge — thumbs own the bottom.
-   speedo top-left, score beneath it, combo top-right (under the pause pill). */
+   Speedo top-left, score beneath it, combo top-right, banner under the pause
+   pill. Real compact sizes, not transform:scale — scaling shrank the text
+   disproportionately and left the panel looking empty. */
 body.touch-active .hud__speedo {
   bottom: auto;
   top: clamp(10px, 2.6vw, 16px);
   left: clamp(10px, 2.6vw, 16px);
   right: auto;
-  transform: scale(0.72);
-  transform-origin: top left;
+  width: 106px;
+  height: 68px;
+}
+body.touch-active .speedo__svg {
+  top: 8px;
+  left: 11px;
+  width: 84px;
+}
+body.touch-active .speedo__readout {
+  top: 26px;
+}
+body.touch-active .speedo__num {
+  font-size: 22px;
+}
+body.touch-active .speedo__unit {
+  font-size: 6px;
+  margin-top: 1px;
+}
+body.touch-active .speedo__drift {
+  /* no room at this size — the arc turning amber already says "drift" */
+  display: none;
 }
 body.touch-active .hud__primary {
   bottom: auto;
-  top: 92px;
+  top: calc(clamp(10px, 2.6vw, 16px) + 76px);
   left: clamp(10px, 2.6vw, 16px);
-  padding: 8px 14px;
-  gap: 16px;
+  padding: 7px 12px 8px;
+  gap: 14px;
+  /* top-align so the labels line up despite the bigger primary value */
+  align-items: flex-start;
+}
+body.touch-active .hud-stat__label {
+  font-size: 8px;
+  letter-spacing: 0.2em;
+}
+body.touch-active .hud-stat__value {
+  font-size: 26px;
 }
 body.touch-active .hud__primary .hud-stat--primary .hud-stat__value {
-  font-size: 44px;
+  font-size: 34px;
 }
 body.touch-active .hud__corner {
   top: clamp(10px, 2.6vw, 16px);
   right: clamp(10px, 2.6vw, 16px);
+  gap: 8px;
+}
+body.touch-active .hud-combo {
+  min-width: 84px;
+  padding: 6px 10px 8px;
+}
+body.touch-active .hud-combo__value {
+  font-size: 28px;
+}
+body.touch-active .hud-gauge-wrap {
+  padding: 6px 10px 8px;
+}
+body.touch-active .hud-gauge {
+  width: 110px;
+  height: 6px;
+}
+body.touch-active .hud__banner {
+  /* clear of the pause pill (top-center) and the corner instruments */
+  top: 58px;
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  padding: 4px 10px 5px;
+  max-width: 50vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 body.touch-active .score-pops {
   bottom: auto;
-  top: 190px;
-}
-@media (max-width: 480px) {
-  body.touch-active .hud__speedo {
-    transform: scale(0.62);
-  }
-  body.touch-active .hud__primary {
-    top: 78px;
-    padding: 7px 12px;
-    gap: 12px;
-  }
+  top: 168px;
+  left: clamp(10px, 2.6vw, 16px);
 }
 
-/* narrow screens: shelf header wraps, tiles shrink a step */
+/* narrow screens: shelf header wraps, tile rails become an even 3-up grid
+   so rows fill the width instead of ragged fixed-width wrapping */
 @media (max-width: 560px) {
   .shelf__head {
     flex-wrap: wrap;
@@ -1337,9 +1387,13 @@ body.touch-active .score-pops {
   .modes__title {
     font-size: 22px;
   }
+  .rail {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
   .tile,
   .tile--map {
-    width: 104px;
+    width: auto;
   }
   .tile__art {
     width: 86px;
@@ -1368,7 +1422,7 @@ body.touch-active .score-pops {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: min(380px, 92vw);
+  width: min(380px, 100%);
   padding: 26px 24px 22px;
   background: var(--panel);
   border: 1px solid var(--grid);
