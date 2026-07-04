@@ -26,6 +26,7 @@ export class InputManager {
   private static readonly STICK_DEADZONE = 0.12;
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
+    if (isEditable(e.target)) return; // ponytail: let text inputs keep WASD etc.
     if (this.isBound(e.code)) e.preventDefault();
     if (!e.repeat && !this.keysDown.has(e.code)) this.keysJustPressed.add(e.code);
     this.keysDown.add(e.code);
@@ -152,6 +153,13 @@ export class InputManager {
     const prev = this.prevPadButtons[index] ?? false;
     return now && !prev;
   }
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
 function clamp(v: number, min: number, max: number): number {
