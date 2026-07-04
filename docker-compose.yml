@@ -36,6 +36,10 @@ services:
 
   db:
     image: postgres:17-alpine
+    # Localhost-only bind: reachable from the VPS itself (or an SSH tunnel),
+    # never from the public internet.
+    ports:
+      - '127.0.0.1:5433:5432'
     environment:
       POSTGRES_USER: nightslide
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nightslide}
