@@ -8,3 +8,9 @@ dist-ssr
 
 # env files (secrets)
 .env
+
+#AI
+.agents
+.claude
+.skills
+skills-lock.json

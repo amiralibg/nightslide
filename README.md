@@ -41,22 +41,32 @@ npm run preview    # serve the production build
 npm run typecheck  # tsc --noEmit
 ```
 
-### Deploy (Dokploy / docker compose)
+### Deploy (Dokploy — three separate apps)
 
-```bash
-POSTGRES_PASSWORD=… ADMIN_TOKEN=… docker compose up -d   # web + api + postgres
-```
+Production is three Dokploy services in one project (no compose stack, so the
+DB is reachable from DBeaver):
 
-In Dokploy: create a **Compose** service from this repo, set
-`POSTGRES_PASSWORD` + `ADMIN_TOKEN` in the Environment tab, and attach your
-domain to the `web` service on container port 80 (Traefik handles TLS).
+1. **db** — Dokploy → Create → **Database → PostgreSQL** (user/db `nightslide`,
+   strong password). Enable the **external port** (e.g. `5433`) so DBeaver can
+   connect at `<vps-ip>:5433`. Copy the *internal* connection host Dokploy
+   shows for step 2.
+2. **api** — Application from this repo, Dockerfile build, **Dockerfile path
+   `server/Dockerfile`, build context `server/`**. Env tab:
+   `DATABASE_URL=postgres://nightslide:<pass>@<internal-db-host>:5432/nightslide`,
+   `ADMIN_TOKEN`, `CORS_ORIGIN=https://<game-domain>`, optional `FLAGS`.
+   Domain: `api.<domain>`, container port **3000**.
+3. **web** — Application from this repo, root `Dockerfile`. `.env.production`
+   bakes `VITE_API_URL=https://api.<domain>` into the build (edit it if the
+   subdomain differs). Domain: `<game-domain>`, container port **80**.
 
-nginx serves the game and proxies `/api` + `/admin` to the api service, so the
-client needs no configuration. The api ([server/](server/index.js)) is split
+Traefik handles TLS for both domains. `docker-compose.yml` remains for local
+full-stack testing only.
+
+The api ([server/](server/index.js)) is split
 into `routes/` (scores, flags, events, admin) over one `db.js`; release flags
-live in Postgres and are flipped live from the **admin panel at `/admin`**
-(paste `ADMIN_TOKEN`), which also shows analytics (runs by map/mode/car,
-players, recent entries) and board moderation.
+live in Postgres and are flipped live from the **admin panel at
+`api.<domain>/admin`** (paste `ADMIN_TOKEN`), which also shows analytics (runs
+by map/mode/car, players, recent entries) and board moderation.
 
 Local dev runs the same stack: `cd server && npm start` (against any local
 postgres) — vite proxies `/api` to it, same-origin like production.

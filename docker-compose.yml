@@ -1,17 +1,12 @@
-# NIGHTSLIDE — full stack, built for Dokploy (works on any compose host):
-#   web  nginx serving the built game, proxying /api and /admin → api
-#   api  leaderboard + flags + analytics + admin service (Node)
-#   db   postgres with a persistent volume
+# NIGHTSLIDE — LOCAL DEV ONLY. Production runs as three separate Dokploy
+# apps (web = root Dockerfile, api = server/Dockerfile, db = Dokploy Postgres
+# with external port for DBeaver) — see README deploy section.
 #
-# Dokploy setup:
-#   1. New service → Compose → point at this repo (this file).
-#   2. Environment tab: set POSTGRES_PASSWORD and ADMIN_TOKEN (long random strings).
-#   3. Domains tab: attach your domain to service `web`, container port 80
-#      (Dokploy's Traefik terminates TLS — no ports mapping needed for that).
-# The `ports` mapping below is for plain-VPS / local testing; harmless to keep,
-# remove it if 8080 collides with something on the host.
+# Note: nginx.conf no longer proxies /api — for local compose testing the
+# built game needs VITE_API_URL pointing at the api container, or hit the
+# api on its own port directly.
 #
-# Release a flagged map live: open https://<domain>/admin, paste ADMIN_TOKEN,
+# Release a flagged map live: open the api's /admin, paste ADMIN_TOKEN,
 # flip the flag. (FLAGS env only seeds the initial DB state on first boot.)
 services:
   web:
