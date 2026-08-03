@@ -9,8 +9,10 @@ import { rateLimit } from '../middleware.js';
  */
 
 // keep in sync with src/config (arenas.ts / ModeLoader)
-export const MAPS = ['drift-arena', 'parking-lot', 'circuit', 'docklands', 'airfield'];
-export const MODES = ['scoring', 'gymkhana', 'survival', 'timetrial'];
+export const MAPS = ['playground', 'drift-arena', 'parking-lot', 'circuit', 'docklands', 'airfield'];
+// playground is practice-only: it's tracked in analytics but never rankable —
+// the client only submits scores for modes that produce one (see rankableValue)
+export const MODES = ['playground', 'scoring', 'gymkhana', 'survival', 'timetrial'];
 export const CARS = ['viper', 'pip', 'bolt', 'brute', 'kaze'];
 const lowerIsBetter = (mode) => mode === 'timetrial';
 

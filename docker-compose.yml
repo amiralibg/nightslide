@@ -1,6 +1,7 @@
 # NIGHTSLIDE — LOCAL DEV ONLY. Production runs as three separate Dokploy
-# apps (web = root Dockerfile, api = server/Dockerfile, db = Dokploy Postgres
-# with external port for DBeaver) — see README deploy section.
+# apps (web = apps/web/Dockerfile, api = server/Dockerfile — both with the
+# repo root as build context, db = Dokploy Postgres with external port for
+# DBeaver) — see README deploy section.
 #
 # Note: nginx.conf no longer proxies /api — for local compose testing the
 # built game needs VITE_API_URL pointing at the api container, or hit the
@@ -10,7 +11,9 @@
 # flip the flag. (FLAGS env only seeds the initial DB state on first boot.)
 services:
   web:
-    build: .
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
     # Dokploy/Traefik routes to container port 80 via the Domains tab — no host
     # port mapping needed. Uncomment for plain-VPS / local testing.
     # ports:
@@ -20,7 +23,9 @@ services:
     restart: unless-stopped
 
   api:
-    build: ./server
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     environment:
       DATABASE_URL: postgres://nightslide:${POSTGRES_PASSWORD:-nightslide}@db:5432/nightslide
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}

@@ -41,6 +41,8 @@ export interface Profile {
   stats: ProfileStats;
   /** Cars bought under the old credit economy — stay unlocked (migration). */
   legacyOwned: string[];
+  /** Whether the driver briefing (tutorial) has been shown on this device. */
+  tutorialSeen: boolean;
 }
 
 /** What a finished run changed — for the results screen. */
@@ -56,6 +58,7 @@ function freshProfile(): Profile {
     key: crypto.randomUUID(),
     stats: { runs: 0, bestScore: 0, bestComboX: 1, timeTrialsFinished: 0 },
     legacyOwned: [],
+    tutorialSeen: false,
   };
 }
 
@@ -81,6 +84,7 @@ class Progression {
           key: typeof p.key === 'string' && p.key ? p.key : base.key,
           stats: { ...base.stats, ...stats },
           legacyOwned: Array.isArray(p.legacyOwned) ? (p.legacyOwned as string[]) : [],
+          tutorialSeen: p.tutorialSeen === true,
         };
       }
       // v1 (XP/credits) → v2: keep run count and bought cars; skill stats start fresh
@@ -125,6 +129,16 @@ class Progression {
 
   setPlayerName(name: string): void {
     this.profile.name = name.trim().slice(0, 16);
+    this.save();
+  }
+
+  /** Whether the driver briefing has been seen on this device. */
+  get tutorialSeen(): boolean {
+    return this.profile.tutorialSeen;
+  }
+
+  setTutorialSeen(): void {
+    this.profile.tutorialSeen = true;
     this.save();
   }
 

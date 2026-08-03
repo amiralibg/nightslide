@@ -1,4 +1,4 @@
-import { DriftScoringArena, Gymkhana, NoopMode, Survival, TimeTrial, type GameMode } from '../modes';
+import { DriftScoringArena, Gymkhana, NoopMode, Playground, Survival, TimeTrial, type GameMode } from '../modes';
 
 /** A zero-arg factory that produces a fresh mode instance. */
 export type ModeFactory = () => GameMode;
@@ -31,6 +31,7 @@ export function listModes(): string[] {
 // ── built-in registrations ────────────────────────────────────────────────────
 // Each mode is one line. Time Trial (Phase 5) slots in here the same way.
 registerMode('sandbox', () => new NoopMode());
+registerMode('playground', () => new Playground());
 registerMode('scoring', () => new DriftScoringArena());
 registerMode('timetrial', () => new TimeTrial());
 registerMode('gymkhana', () => new Gymkhana());

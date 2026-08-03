@@ -10,9 +10,10 @@ import { playIntro } from './Intro';
 import { ScorePopups } from './ScorePopups';
 import { buildLanding, buildLeaderboard, buildModeSelect, buildPause, buildResults } from './screens';
 import { TouchControls } from './TouchControls';
+import { buildTutorial } from './Tutorial';
 import type { Nav } from './ui';
 
-type ScreenState = 'intro' | 'landing' | 'modeselect' | 'boards' | 'playing' | 'paused' | 'results';
+type ScreenState = 'intro' | 'landing' | 'modeselect' | 'boards' | 'tutorial' | 'playing' | 'paused' | 'results';
 
 /**
  * ShellApp — the premium DOM layer and the only thing that talks to the game
@@ -35,6 +36,8 @@ export class ShellApp implements Nav {
   private hintTimer: number | undefined;
   /** Highest combo multiplier seen this run (feeds milestone unlocks). */
   private maxComboX = 1;
+  /** The mode a first-run tutorial is gating (started once it's dismissed). */
+  private pendingMode: string | null = null;
 
   constructor(
     root: HTMLElement,
@@ -129,7 +132,39 @@ export class ShellApp implements Nav {
     void this.swap(buildLeaderboard(this, this.selectedArena, this.currentMode));
   }
 
+  openTutorial(): void {
+    this.ui('whoosh');
+    progress.setTutorialSeen();
+    this.state = 'tutorial';
+    void this.swap(buildTutorial(this, { back: () => this.backToLanding() }));
+  }
+
   selectMode(modeId: string): void {
+    // first run on this device: brief the player on their controls first
+    if (!progress.tutorialSeen) {
+      progress.setTutorialSeen();
+      this.pendingMode = modeId;
+      this.state = 'tutorial';
+      void this.swap(
+        buildTutorial(this, {
+          back: () => {
+            this.pendingMode = null;
+            this.enterModeSelect();
+          },
+          start: () => {
+            const m = this.pendingMode!;
+            this.pendingMode = null;
+            this.startRun(m);
+          },
+        }),
+      );
+      return;
+    }
+    this.startRun(modeId);
+  }
+
+  /** Actually launch a run: announce it, tell the scene, clear the screens. */
+  private startRun(modeId: string): void {
     this.ui('whoosh');
     this.state = 'playing';
     this.currentMode = modeId;

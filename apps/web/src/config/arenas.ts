@@ -87,6 +87,57 @@ export interface ArenaConfig {
   props: SolidRect[];
 }
 
+/** Painted practice markings for the Playground: two skidpad circles plus a
+ *  dashed cross, giving the eyes references to orbit against with nothing to hit. */
+function buildPlaygroundLines(): FloorLine[] {
+  const cx = 1100;
+  const cy = 750;
+  const lines: FloorLine[] = [];
+  const circle = (r: number, segs: number) => {
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      lines.push({
+        x1: cx + Math.cos(a0) * r,
+        y1: cy + Math.sin(a0) * r,
+        x2: cx + Math.cos(a1) * r,
+        y2: cy + Math.sin(a1) * r,
+      });
+    }
+  };
+  const dash = (x1: number, y1: number, x2: number, y2: number, dashLen: number, gapLen: number) => {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const ux = (x2 - x1) / len;
+    const uy = (y2 - y1) / len;
+    for (let d = 0; d < len; d += dashLen + gapLen) {
+      const e = Math.min(len, d + dashLen);
+      lines.push({ x1: x1 + ux * d, y1: y1 + uy * d, x2: x1 + ux * e, y2: y1 + uy * e });
+    }
+  };
+  circle(430, 64);
+  circle(210, 44);
+  dash(240, cy, 1960, cy, 90, 60);
+  dash(cx, 220, cx, 1280, 90, 60);
+  return lines;
+}
+
+/** The practice lot: a huge, completely empty surface — no props, nothing to
+ *  hit — so new players can learn the slide (and veterans can warm up) before
+ *  taking on the obstacle maps. Only the Playground (free drive) mode runs here. */
+const playground: ArenaConfig = {
+  id: 'playground',
+  name: 'Playground',
+  blurb: 'Empty lot. Nothing to hit. Just slide.',
+  width: 2200,
+  height: 1500,
+  spawn: { x: 1100, y: 1260, heading: -Math.PI / 2 },
+  wallThickness: 24,
+  curbs: true,
+  modes: ['playground'],
+  lines: buildPlaygroundLines(),
+  props: [],
+};
+
 /** An open lot built for chaining slides: a figure-eight core, a diamond of
  *  transition pillars, and clipping cones — room to breathe, lines to link. */
 const driftArena: ArenaConfig = {
@@ -334,6 +385,7 @@ const airfield: ArenaConfig = {
 };
 
 export const ARENAS = {
+  playground: playground,
   'drift-arena': driftArena,
   'parking-lot': parkingLot,
   circuit: circuit,

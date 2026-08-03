@@ -10,6 +10,7 @@ import type { CarState } from '../physics';
  */
 export class CameraDirector {
   private readonly cam: Phaser.Cameras.Scene2D.Camera;
+  private readonly baseZoom: number;
   private currentZoom: number;
 
   private impactTimer = 0; // ms remaining
@@ -20,12 +21,14 @@ export class CameraDirector {
     private readonly target: Phaser.GameObjects.GameObject & { x: number; y: number },
   ) {
     this.cam = scene.cameras.main;
-    this.currentZoom = CAMERA.baseZoom;
+    // touch players get a wider view so they can see (and choose) where to go
+    this.baseZoom = isTouchDevice() ? CAMERA.baseZoomTouch : CAMERA.baseZoom;
+    this.currentZoom = this.baseZoom;
   }
 
   start(bounds: { width: number; height: number }): void {
     this.cam.setBounds(0, 0, bounds.width, bounds.height);
-    this.cam.setZoom(CAMERA.baseZoom);
+    this.cam.setZoom(this.baseZoom);
     this.cam.roundPixels = true;
     this.cam.startFollow(this.target, true, CAMERA.followLerp, CAMERA.followLerp);
   }
@@ -49,7 +52,7 @@ export class CameraDirector {
     }
 
     // ease zoom out with speed
-    const targetZoom = CAMERA.baseZoom * (1 - CAMERA.speedZoomOut * speedNorm);
+    const targetZoom = this.baseZoom * (1 - CAMERA.speedZoomOut * speedNorm);
     this.currentZoom += (targetZoom - this.currentZoom) * Math.min(1, dt * 4);
     this.cam.setZoom(this.currentZoom);
 
@@ -67,4 +70,9 @@ export class CameraDirector {
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
+}
+
+/** Same check the shell's TouchControls uses (core can't import shell). */
+function isTouchDevice(): boolean {
+  return typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
 }

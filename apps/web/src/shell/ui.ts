@@ -10,6 +10,7 @@ export interface Nav {
   ui(name: UiSoundName): void;
   enterModeSelect(): void;
   backToLanding(): void;
+  openTutorial(): void;
   selectCar(carId: string): void;
   selectArena(arenaId: string): void;
   selectMode(modeId: string): void;

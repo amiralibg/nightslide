@@ -4,6 +4,7 @@ dist-ssr
 *.local
 .DS_Store
 .vite
+.turbo
 *.log
 
 # env files (secrets)

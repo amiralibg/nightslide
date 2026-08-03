@@ -25,6 +25,7 @@ Two visual layers, kept deliberately distinct:
 
 ## Stack
 
+- **Turborepo** + **pnpm workspaces** — `apps/web` (the game) + `server` (the API); one `pnpm dev` runs both
 - **Vite 8** + **TypeScript 6** (strict)
 - **Phaser 4.1** (WebGL/Beam renderer) for the game canvas
 - **GSAP** for shell/UI motion (Phase 4)
@@ -33,13 +34,19 @@ Two visual layers, kept deliberately distinct:
 
 ## Run
 
+This is a pnpm + Turborepo workspace. The game lives in [`apps/web`](apps/web),
+the leaderboard API in [`server`](server).
+
 ```bash
-npm install
-npm run dev        # http://localhost:5173
-npm run build      # typecheck + production build to dist/
-npm run preview    # serve the production build
-npm run typecheck  # tsc --noEmit
+pnpm install
+pnpm dev         # runs BOTH: vite (http://localhost:5173) + api (:3000)
+pnpm build       # turbo: typecheck + production build (apps/web/dist)
+pnpm typecheck   # turbo: tsc --noEmit
+pnpm preview     # serve the production web build
 ```
+
+Vite proxies `/api` (and `/admin`) to the local api on :3000, so the game talks
+to it same-origin, exactly like production.
 
 ### Deploy (Dokploy — three separate apps)
 
@@ -185,9 +192,14 @@ single [`PhysicsConfig`](src/config/physics.ts) object. See the heavily-commente
   Node/Postgres API ([server/](server/index.js)); the client degrades gracefully
   offline. Future maps ship in the build behind [release flags](src/config/flags.ts)
   the API can flip remotely.
-- **Four launch modes:** Drift Arena, Time Trial, Gymkhana (style through a gate
-  course) and Survival (drift to keep your energy bar alive) — each a single
-  `modes/` file, no `core/` changes.
+- **Five launch modes:** Playground (obstacle-free practice lot + free-drive
+  mode), Drift Arena, Time Trial, Gymkhana (style through a gate course) and
+  Survival (drift to keep your energy bar alive) — each a single `modes/` file,
+  no `core/` changes.
+- **Onboarding:** a device-specific driver briefing (touch / keyboard / gamepad
+  controls + how drifting and scoring work) gates the first run and stays
+  re-openable from the landing screen. Touch devices run a wider camera zoom
+  (`CAMERA.baseZoomTouch`) so phone players can see where they're going.
 - **Phase 5 — Polish & extensibility proof:** done. **Time Trial** added as a
   second mode — a single file ([`TimeTrial`](src/modes/timeTrial/TimeTrial.ts)) +
   a gate-course config + one `registerMode` line + flipping its mode-select card.

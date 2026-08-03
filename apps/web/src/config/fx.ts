@@ -13,6 +13,9 @@ export const CAMERA = {
    *  full-window RESIZE canvas, this is what keeps the pixels chunky and the car
    *  a readable size; the visible arena slice grows/shrinks with the window. */
   baseZoom: 2.0,
+  /** Base zoom on touch devices — pulled further out so phone players see more
+   *  of the map and can plan where to go (thumbs + small screens hide less). */
+  baseZoomTouch: 1.5,
   speedZoomOut: 0.08, // zoom fraction removed at top speed (0 = none)
   /** Continuous drift shake at full slip+speed (Phaser shake intensity units). */
   maxDriftShake: 0.0035,

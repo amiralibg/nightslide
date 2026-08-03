@@ -27,15 +27,22 @@ import { frag, makeButton, type Nav } from './ui';
  * describes the selected — or tapped-locked — item, so the grid never crowds.
  */
 
-const MODES = [
+export const MODES = [
+  { id: 'playground', title: 'Playground', tag: 'Empty lot. No score, no obstacles — just practice.' },
   { id: 'scoring', title: 'Drift Session', tag: 'Chain drifts for the high score.' },
   { id: 'timetrial', title: 'Time Trial', tag: 'Race the clock through the gates.' },
   { id: 'gymkhana', title: 'Gymkhana', tag: 'Style through the trick course.' },
   { id: 'survival', title: 'Survival', tag: 'Hold the combo. Don’t die.' },
 ] as const;
 
-function modeTitle(id: string): string {
+export function modeTitle(id: string): string {
   return MODES.find((m) => m.id === id)?.title ?? id;
+}
+
+/** True for maps that have at least one rankable (board-posting) mode — the
+ *  leaderboard screen only tabs maps that can actually appear on a board. */
+function hasRankableMode(arena: ArenaConfig): boolean {
+  return arena.modes.some((m) => m !== 'playground');
 }
 
 // ── landing ───────────────────────────────────────────────────────────────────
@@ -60,6 +67,7 @@ export function buildLanding(nav: Nav): HTMLElement {
   `);
   el.querySelector('.landing__cta')!.append(
     makeButton(nav, 'START ENGINE', { primary: true, onClick: () => nav.enterModeSelect() }),
+    makeButton(nav, 'HOW TO DRIVE', { onClick: () => nav.openTutorial() }),
     makeButton(nav, 'LEADERBOARDS', { onClick: () => nav.openLeaderboard() }),
   );
   return el;
@@ -368,7 +376,7 @@ export function buildLeaderboard(nav: Nav, initialArena: string, initialMode: st
   const modeRow = el.querySelector('.boards__row--modes') as HTMLElement;
   const table = el.querySelector('.boards__table') as HTMLElement;
 
-  const releasedArenas = ARENA_LIST.filter((a) => flagEnabled(a.flag));
+  const releasedArenas = ARENA_LIST.filter((a) => flagEnabled(a.flag) && hasRankableMode(a));
   let map = releasedArenas.some((a) => a.id === initialArena) ? initialArena : releasedArenas[0]!.id;
   let mode = initialMode;
   let epoch = 0;

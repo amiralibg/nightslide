@@ -4,6 +4,7 @@
  */
 export * from './GameMode';
 export * from './NoopMode';
+export * from './playground';
 export * from './scoring';
 export * from './timeTrial';
 export * from './gymkhana';
