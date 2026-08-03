@@ -14,7 +14,7 @@ import type { ResultsModel } from '../game';
 import { fetchBoard, formatValue, type SubmitResult } from '../net/leaderboard';
 import { progress, type UnlockReport } from '../progress';
 import { askName } from './Modal';
-import { frag, makeButton, type Nav } from './ui';
+import { frag, makeButton, makeDeveloperCredit, type Nav } from './ui';
 
 /**
  * Screen builders for the shell. Each returns a root element with its buttons
@@ -57,11 +57,13 @@ export function buildLanding(nav: Nav): HTMLElement {
         <div class="landing__cta reveal"></div>
       </div>
       <div class="landing__foot reveal">
-        <span>Best ${s.bestScore.toLocaleString('en-US')}</span>
-        <span class="landing__dot">/</span>
-        <span>${s.runs} runs</span>
-        <span class="landing__dot">/</span>
-        <span>Keyboard · Gamepad · Touch</span>
+        <div class="landing__stats">
+          <span>Best ${s.bestScore.toLocaleString('en-US')}</span>
+          <span class="landing__dot">/</span>
+          <span>${s.runs} runs</span>
+          <span class="landing__dot">/</span>
+          <span>Keyboard · Gamepad · Touch</span>
+        </div>
       </div>
     </section>
   `);
@@ -70,6 +72,7 @@ export function buildLanding(nav: Nav): HTMLElement {
     makeButton(nav, 'HOW TO DRIVE', { onClick: () => nav.openTutorial() }),
     makeButton(nav, 'LEADERBOARDS', { onClick: () => nav.openLeaderboard() }),
   );
+  el.querySelector('.landing__foot')!.append(makeDeveloperCredit());
   return el;
 }
 

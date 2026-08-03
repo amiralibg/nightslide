@@ -62,3 +62,25 @@ export function frag(html: string): HTMLElement {
   t.innerHTML = html.trim();
   return t.content.firstElementChild as HTMLElement;
 }
+
+/**
+ * Signature credit — the catchphrase to reuse across Amirali apps.
+ * Quiet footnote, name links out to GitHub.
+ */
+export const DEVELOPER_CREDIT = {
+  phrase: 'Built by',
+  name: 'Amirali Beigi',
+  url: 'https://github.com/amiralibg',
+} as const;
+
+/** Quiet linked credit line for the landing footnote. */
+export function makeDeveloperCredit(): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.className = 'landing__credit';
+  a.href = DEVELOPER_CREDIT.url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.dataset.cursor = 'hover';
+  a.innerHTML = `${DEVELOPER_CREDIT.phrase} <span>${DEVELOPER_CREDIT.name}</span>`;
+  return a;
+}
