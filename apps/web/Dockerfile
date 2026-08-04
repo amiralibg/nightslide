@@ -9,8 +9,10 @@ RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY server/package.json server/package.json
+COPY packages/profanity/package.json packages/profanity/package.json
 RUN pnpm --filter nightslide-web... install --frozen-lockfile
 COPY apps/web apps/web
+COPY packages/profanity packages/profanity
 RUN pnpm --filter nightslide-web run build
 
 # ── serve it with nginx (gzip + long-cache assets) ───────────────────────
