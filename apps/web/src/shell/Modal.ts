@@ -1,4 +1,5 @@
 import gsap from 'gsap';
+import { containsBadWord } from '@nightslide/profanity';
 import { frag } from './ui';
 
 /**
@@ -98,6 +99,9 @@ export function askName(current: string): Promise<string | null> {
     hint: 'Shown on the global leaderboards. First device to post a name owns it.',
     field: { placeholder: 'e.g. MIDNIGHT-86', value: current, maxLength: 16 },
     confirmLabel: 'Save',
-    validate: (v) => (v.length < 2 ? 'At least 2 characters.' : null),
+    validate: (v) => {
+      if (v.length < 2) return 'At least 2 characters.';
+      return containsBadWord(v) ? 'That name is not allowed.' : null;
+    },
   });
 }

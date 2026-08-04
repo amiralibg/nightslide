@@ -14,6 +14,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@nightslide/profanity':
+        specifier: workspace:*
+        version: link:../../packages/profanity
       gsap:
         specifier: ^3.15.0
         version: 3.15.0
@@ -40,8 +43,13 @@ importers:
         specifier: ^8.0.16
         version: 8.2.0
 
+  packages/profanity: {}
+
   server:
     dependencies:
+      '@nightslide/profanity':
+        specifier: workspace:*
+        version: link:../packages/profanity
       express:
         specifier: ^5.1.0
         version: 5.2.1

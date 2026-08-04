@@ -11,6 +11,7 @@
     "dev": "nodemon --exec \"node --env-file-if-exists=.env\" index.js"
   },
   "dependencies": {
+    "@nightslide/profanity": "workspace:*",
     "express": "^5.1.0",
     "pg": "^8.16.0"
   },

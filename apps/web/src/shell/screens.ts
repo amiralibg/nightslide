@@ -1,4 +1,5 @@
 import gsap from 'gsap';
+import { containsBadWord } from '@nightslide/profanity';
 import {
   ARENA_LIST,
   CARS,
@@ -545,8 +546,8 @@ function wireRank(box: HTMLElement, nav: Nav, ctx: ResultsCtx): void {
     box.querySelector('form')!.addEventListener('submit', (e) => {
       e.preventDefault();
       const name = input.value.trim();
-      if (name.length < 2) {
-        bump(box);
+      if (name.length < 2 || containsBadWord(name)) {
+        showNameForm(name.length < 2 ? 'At least 2 characters.' : 'That name is not allowed.');
         return;
       }
       progress.setPlayerName(name);

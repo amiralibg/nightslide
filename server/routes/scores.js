@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { containsBadWord } from '@nightslide/profanity';
 import { pool } from '../db.js';
 import { rateLimit } from '../middleware.js';
 
@@ -60,6 +61,10 @@ scores.post('/', rateLimit(10), async (req, res) => {
   const key = typeof req.body?.key === 'string' ? req.body.key.slice(0, 64) : '';
   const value = Math.round(Number(req.body?.value));
   if (!name) return res.status(400).json({ error: 'bad name' });
+  // hard profanity gate: checked on the raw input too, so leet attempts that
+  // cleaning would mangle ("Sh!t" → "Sht") still get caught. Nothing is
+  // written to the DB when this trips.
+  if (containsBadWord(req.body?.name) || containsBadWord(name)) return res.status(400).json({ error: 'profanity' });
   if (!key) return res.status(400).json({ error: 'bad key' });
   if (!MAPS.includes(map) || !MODES.includes(mode)) return res.status(400).json({ error: 'bad map/mode' });
   if (!Number.isFinite(value) || value <= 0 || value > 100_000_000) return res.status(400).json({ error: 'bad value' });
