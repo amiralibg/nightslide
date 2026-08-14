@@ -256,6 +256,7 @@
       <div class="tabs" id="tabs">
         <button class="tab active" data-tab="overview">Overview</button>
         <button class="tab" data-tab="boards">Boards</button>
+        <button class="tab" data-tab="challenge">Daily</button>
         <button class="tab" data-tab="flags">Flags</button>
         <button class="tab" data-tab="moderation">Moderation</button>
       </div>
@@ -301,6 +302,21 @@
           <span id="boardCount" class="muted"></span>
         </div>
         <table id="boards"></table>
+      </div>
+
+      <!-- DAILY CHALLENGE -->
+      <div class="view" data-view="challenge">
+        <h2>Today's challenge</h2>
+        <p class="muted" id="challengeNow">…</p>
+        <div class="row">
+          <select id="chCombo"></select>
+          <select id="chCar"></select>
+          <button onclick="saveChallenge()">SET TODAY'S COMBO</button>
+        </div>
+        <p class="muted">
+          Changing the combo <b>clears today's entries</b> — scores set under the old
+          combo aren't comparable. Resets automatically at 00:00 UTC.
+        </p>
       </div>
 
       <!-- FLAGS -->
@@ -371,6 +387,7 @@
         $("err").textContent = "";
         try {
           const [stats, flags] = await Promise.all([api("/stats"), api("/flags")]);
+          void loadChallenge();
           $("panel").style.display = "block";
           fillSelect($("fMap"), MAPS, "any map");
           fillSelect($("fMode"), MODES, "any mode");
@@ -423,6 +440,37 @@
               `<div style="height:${n ? (n / max) * 100 : 0}%;opacity:${n ? "" : "0.12"}"><span>${day} · ${n}</span></div>`,
           )
           .join("");
+      }
+
+      let challengePool = [];
+      async function loadChallenge() {
+        const d = await api("/daily");
+        if (!d) return;
+        challengePool = d.pool;
+        const c = d.current;
+        $("challengeNow").innerHTML = c
+          ? `<b>${d.date}</b> — ${c.mode} on ${c.map} in ${c.car} · ${d.entries} entr${d.entries === 1 ? "y" : "ies"}`
+          : `<b>${d.date}</b> — not picked yet (first request of the day picks it)`;
+        $("chCombo").innerHTML = d.pool
+          .map((p, i) => {
+            const on = c && c.map === p.map && c.mode === p.mode;
+            return `<option value="${i}"${on ? " selected" : ""}>${p.mode} · ${p.map}</option>`;
+          })
+          .join("");
+        $("chCar").innerHTML = d.cars
+          .map((car) => `<option value="${car}"${c && c.car === car ? " selected" : ""}>${car}</option>`)
+          .join("");
+      }
+
+      async function saveChallenge() {
+        const p = challengePool[Number($("chCombo").value)];
+        if (!p) return;
+        if (!confirm("Set today's combo? This clears today's entries.")) return;
+        await api("/daily", {
+          method: "PUT",
+          body: JSON.stringify({ map: p.map, mode: p.mode, car: $("chCar").value }),
+        });
+        await loadChallenge();
       }
 
       function renderFlags(rows) {

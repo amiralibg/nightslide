@@ -35,6 +35,10 @@ export async function initDb() {
           UNIQUE (name, map, mode)
         )`);
       await pool.query('CREATE INDEX IF NOT EXISTS scores_board ON scores (map, mode, value)');
+      // ghost = the recorded racing line for this row's run (Time Trial), so a
+      // player can download and race the world #1. Added after the fact, hence
+      // the separate ALTER rather than a column in CREATE TABLE.
+      await pool.query('ALTER TABLE scores ADD COLUMN IF NOT EXISTS ghost JSONB');
       await pool.query(`
         CREATE TABLE IF NOT EXISTS flags (
           id TEXT PRIMARY KEY,
@@ -59,6 +63,29 @@ export async function initDb() {
           owner_key TEXT NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )`);
+      // daily challenge: one fixed map+mode+car for everyone, resetting at
+      // 00:00 UTC. Its scores live in their OWN table rather than in `scores`,
+      // so the live UNIQUE (name, map, mode) key never has to be migrated and a
+      // daily attempt can't disturb a player's all-time board entry.
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS daily (
+          date DATE PRIMARY KEY,
+          map TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          car TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )`);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS daily_scores (
+          id BIGSERIAL PRIMARY KEY,
+          date DATE NOT NULL,
+          name TEXT NOT NULL,
+          car TEXT NOT NULL DEFAULT '',
+          value BIGINT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          UNIQUE (date, name)
+        )`);
+      await pool.query('CREATE INDEX IF NOT EXISTS daily_board ON daily_scores (date, value)');
       await seedFlags();
       return;
     } catch (err) {

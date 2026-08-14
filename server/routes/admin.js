@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { adminAuth } from '../middleware.js';
-import { MAPS, MODES, cleanName } from './scores.js';
+import { CARS, MAPS, MODES, cleanName } from './scores.js';
+import { DAILY_POOL, utcDay } from './daily.js';
 
 /**
  * Admin surface (Bearer ADMIN_TOKEN): analytics rollups, live flag toggles,
@@ -94,6 +95,34 @@ admin.put('/flags/:id', async (req, res) => {
     [id, enabled],
   );
   res.json({ id, enabled });
+});
+
+/** Today's daily challenge plus the curated pool, for the panel's picker. */
+admin.get('/daily', async (_req, res) => {
+  const date = utcDay();
+  const { rows } = await pool.query("SELECT to_char(date, 'YYYY-MM-DD') AS date, map, mode, car FROM daily WHERE date=$1", [date]);
+  const { rows: counts } = await pool.query('SELECT COUNT(*)::int AS entries FROM daily_scores WHERE date=$1', [date]);
+  res.json({ date, current: rows[0] ?? null, pool: DAILY_POOL, cars: CARS, entries: counts[0].entries });
+});
+
+/**
+ * Override today's combo. Curating a bad day matters more than it sounds: the
+ * daily is the one thing every player sees, and without this the only fix would
+ * be a redeploy. Existing entries are cleared, because scores set under the old
+ * combo aren't comparable to the new one.
+ */
+admin.put('/daily', async (req, res) => {
+  const { map, mode, car } = req.body ?? {};
+  const valid = DAILY_POOL.some((p) => p.map === map && p.mode === mode);
+  if (!valid || !CARS.includes(car)) return res.status(400).json({ error: 'bad combo' });
+  const date = utcDay();
+  await pool.query(
+    `INSERT INTO daily (date, map, mode, car) VALUES ($1,$2,$3,$4)
+     ON CONFLICT (date) DO UPDATE SET map=EXCLUDED.map, mode=EXCLUDED.mode, car=EXCLUDED.car`,
+    [date, map, mode, car],
+  );
+  const { rowCount } = await pool.query('DELETE FROM daily_scores WHERE date=$1', [date]);
+  res.json({ date, map, mode, car, clearedEntries: rowCount });
 });
 
 /** Moderation: drop a player's board entries (optionally one map/mode). */
