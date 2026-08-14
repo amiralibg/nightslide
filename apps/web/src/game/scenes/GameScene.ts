@@ -12,6 +12,7 @@ import {
   carById,
   carTextureKey,
   clonePhysics,
+  speedKmh,
   type PhysicsConfig,
   type PhysicsPresetName,
 } from '../../config';
@@ -31,8 +32,16 @@ import {
   type DriveActions,
 } from '../../core';
 import type { GameMode, JuiceCue, ModeContext } from '../../modes';
+import { DrivenLine } from '../DrivenLine';
 import { createMode } from '../ModeLoader';
-import { GAME_EVENTS, type GameReadyPayload, type TelemetryPayload } from '../gameEvents';
+import {
+  GAME_EVENTS,
+  type GameReadyPayload,
+  type MapPayload,
+  type SettingsCommand,
+  type StartCommand,
+  type TelemetryPayload,
+} from '../gameEvents';
 
 interface GameSceneData {
   modeId?: string;
@@ -55,6 +64,8 @@ export class GameScene extends Phaser.Scene {
   private collisions!: CollisionSystem;
   private camDirector!: CameraDirector;
   private tireMarks!: TireMarks;
+  /** Where rubber has been laid this run — drawn on the tactical map overlay. */
+  private readonly drivenLine = new DrivenLine();
   private smoke!: Smoke;
   private speedLines!: SpeedLines;
   private audio!: AudioManager;
@@ -64,6 +75,8 @@ export class GameScene extends Phaser.Scene {
   private currentCarId = DEFAULT_CAR;
   private currentArenaId: string = DEFAULT_ARENA;
   private audioStarted = false;
+  /** Player's screen-shake preference; also applied to mode `shake` juice cues. */
+  private shakeScale = 1;
 
   private elapsedMs = 0;
   private readonly spawn = { x: 0, y: 0, heading: 0 };
@@ -133,6 +146,11 @@ export class GameScene extends Phaser.Scene {
       bus: this.game.events,
       now: 0,
       arenaId: this.currentArenaId,
+      proximity01: 0,
+      sinceHandbrakeMs: Infinity,
+      carVisual: { id: this.currentCarId, length: GameScene.CAR_LENGTH, width: GameScene.CAR_WIDTH },
+      rivalGhost: null,
+      ghosts: true,
       // a mode's juice cue goes to the shell (on-screen pops) and is realised
       // here in the scene (slow-mo / shake).
       emitJuice: (cue: JuiceCue) => {
@@ -183,9 +201,7 @@ export class GameScene extends Phaser.Scene {
   /** Listen for shell → game commands on the bus. */
   private wireCommands(): void {
     const ev = this.game.events;
-    ev.on(GAME_EVENTS.cmdStart, (cmd: { modeId: string; carId?: string; arenaId?: string }) =>
-      this.startMode(cmd.modeId, cmd.carId, cmd.arenaId),
-    );
+    ev.on(GAME_EVENTS.cmdStart, (cmd: StartCommand) => this.startMode(cmd.modeId, cmd.carId, cmd.arenaId, cmd.rivalGhost));
     ev.on(GAME_EVENTS.cmdSelectArena, (cmd: { arenaId: string }) => {
       if (this.attract) this.loadArena(cmd.arenaId); // live menu-background preview
     });
@@ -198,10 +214,28 @@ export class GameScene extends Phaser.Scene {
     ev.on(GAME_EVENTS.cmdTouchDrive, (d: Partial<DriveActions>) => this.input2.setTouchActions(d));
     ev.on(GAME_EVENTS.cmdTouchAction, (a: DiscreteAction) => this.input2.pressTouchAction(a));
     ev.on(GAME_EVENTS.uiSound, (name: 'hover' | 'confirm' | 'back' | 'whoosh') => this.audio.ui(name));
+    ev.on(GAME_EVENTS.cmdSettings, (s: SettingsCommand) => this.applySettings(s));
+  }
+
+  /**
+   * Adopt the player's preferences. The shell re-sends these before every run,
+   * so the scene never has to persist them — and a scene that was never told
+   * anything keeps the shipped defaults.
+   */
+  private applySettings(s: SettingsCommand): void {
+    this.shakeScale = s.shake;
+    this.camDirector.setPreferences(s.cameraZoom, s.shake);
+    this.audio.setMuted(!s.sound);
+    this.ctx.ghosts = s.ghosts;
   }
 
   /** Begin (or replay) a scoring/other run. */
-  private startMode(modeId: string, carId?: string, arenaId?: string): void {
+  private startMode(
+    modeId: string,
+    carId?: string,
+    arenaId?: string,
+    rivalGhost: ModeContext['rivalGhost'] = null,
+  ): void {
     if (arenaId) this.loadArena(arenaId);
     if (carId) this.applyCar(carId);
     this.mode.onExit(this.ctx);
@@ -213,6 +247,12 @@ export class GameScene extends Phaser.Scene {
     this.attract = false;
     this.running = true;
     this.ctx.arenaId = this.currentArenaId;
+    this.ctx.proximity01 = 0;
+    this.ctx.sinceHandbrakeMs = Infinity; // no carried-over flick credit
+    this.ctx.carVisual.id = this.currentCarId;
+    this.ctx.rivalGhost = rivalGhost;
+    this.nearMissCdMs = 0;
+    this.drivenLine.clear(); // last run's lines aren't this run's
     this.audio.resume();
     this.audioStarted = true;
     this.mode.onEnter(this.ctx);
@@ -237,8 +277,13 @@ export class GameScene extends Phaser.Scene {
 
   override update(_time: number, delta: number): void {
     const realDt = delta / 1000;
-    this.elapsedMs += delta;
-    this.ctx.now = this.elapsedMs;
+    // The run clock only advances while the sim is live. Pausing used to keep
+    // ticking it, which inflated Time Trial laps and would burn a Drift Arena
+    // session from the pause menu.
+    if (this.attract || this.running) {
+      this.elapsedMs += delta;
+      this.ctx.now = this.elapsedMs;
+    }
 
     this.updateTimeScale(realDt);
     const dt = realDt * this.timeScale;
@@ -264,6 +309,10 @@ export class GameScene extends Phaser.Scene {
       this.audio.resume();
       this.audioStarted = true;
     }
+    // a flick of the handbrake is how you PROVOKE a slide — modes can reward
+    // initiating that way rather than leaning on throttle alone
+    this.ctx.sinceHandbrakeMs = drive.handbrake ? 0 : this.ctx.sinceHandbrakeMs + delta;
+
     this.car.setInput(drive);
     this.applySurface();
     this.car.update(dt);
@@ -275,7 +324,7 @@ export class GameScene extends Phaser.Scene {
       this.car.reportEvent({ type: 'wallContact', impactSpeed: impact, time: this.elapsedMs });
 
     const state = this.car.getState();
-    this.detectNearMiss(state, delta);
+    this.updateProximity(state, delta);
 
     // mode rules + HUD
     this.mode.update(dt, state, this.ctx);
@@ -311,10 +360,11 @@ export class GameScene extends Phaser.Scene {
     const top = this.config.topSpeed || 1;
     const payload: TelemetryPayload = {
       speed01: Math.min(1, s.speed / top),
-      // px/s → km/h, scaled so the ~560 px/s soft top reads a believable ~185 km/h
-      speedKmh: Math.round(s.speed * 0.33),
+      // the faux scale lives in config so a km/h goal can't disagree with the dial
+      speedKmh: Math.round(speedKmh(s.speed)),
       slip01: s.rearSlipSaturation,
       drifting: s.isDrifting,
+      proximity01: this.ctx.proximity01,
     };
     this.game.events.emit(GAME_EVENTS.telemetry, payload);
   }
@@ -338,6 +388,18 @@ export class GameScene extends Phaser.Scene {
         if (action === 'pause') {
           this.running = false;
           this.game.events.emit(GAME_EVENTS.pause);
+        } else if (action === 'map') {
+          this.running = false;
+          const s = this.car.getState();
+          // the slide in progress is over as far as the record goes — the sim is
+          // about to stop, so close it now or it would join to wherever the car
+          // is when play resumes
+          this.drivenLine.close();
+          this.game.events.emit(GAME_EVENTS.openMap, {
+            arenaId: this.currentArenaId,
+            car: { x: s.x, y: s.y, heading: s.heading },
+            trail: this.drivenLine.snapshot(),
+          } satisfies MapPayload);
         } else if (action === 'resetCar') this.resetCar();
         else if (action === 'restart') this.startMode(this.currentModeId);
       }
@@ -377,6 +439,8 @@ export class GameScene extends Phaser.Scene {
       this.tireMarks.liftWheel(0);
       this.tireMarks.liftWheel(1);
     }
+    // same condition as the stamps, so the map shows exactly what the ground does
+    this.drivenLine.sample(s.x, s.y, laying);
     this.tireMarks.update(dt);
 
     // smoke at the rear axle
@@ -401,7 +465,10 @@ export class GameScene extends Phaser.Scene {
       this.slowmoTarget = cue.scale;
       this.slowmoMs = cue.ms;
     } else if (cue.kind === 'shake') {
-      this.cameras.main.shake(160, cue.intensity, true);
+      // scaled by the player's shake preference, same as the director's own
+      // shimmer/impact shakes — otherwise "shake off" still kicks on big banks
+      const intensity = cue.intensity * this.shakeScale;
+      if (intensity > 0.0004) this.cameras.main.shake(160, intensity, true);
     }
   }
 
@@ -415,13 +482,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Emit a `nearMiss` car event when the car skims a prop or wall (without
-   * touching) at speed while drifting. Reuses the same circle-vs-rect gap math
-   * the collision system uses, plus the perimeter bounds.
+   * Measure how close the car is to the nearest wall or prop, then publish it
+   * two ways: as a continuous `ctx.proximity01` (so a mode can score threading
+   * a slide down a wall) and as the discrete `nearMiss` event (the punctual
+   * "that was close!" bonus). One gap computation feeds both.
+   *
+   * Uses the same circle-vs-rect math as the collision system, plus the arena
+   * perimeter.
    */
-  private detectNearMiss(s: Readonly<CarState>, deltaMs: number): void {
+  private updateProximity(s: Readonly<CarState>, deltaMs: number): void {
     if (this.nearMissCdMs > 0) this.nearMissCdMs -= deltaMs;
-    if (!s.isDrifting || s.speed < SCORING.nearMissSpeed || this.nearMissCdMs > 0) return;
 
     const { x, y, radius } = this.car.getCollisionCircle();
     const b = this.arena.bounds;
@@ -435,6 +505,10 @@ export class GameScene extends Phaser.Scene {
       if (d > 0) minGap = Math.min(minGap, d - radius);
     }
 
+    // 0 outside the band, ramping to 1 as the gap closes
+    this.ctx.proximity01 = minGap <= 0 ? 0 : clamp(1 - minGap / SCORING.proximityBand, 0, 1);
+
+    if (!s.isDrifting || s.speed < SCORING.nearMissSpeed || this.nearMissCdMs > 0) return;
     if (minGap > 0 && minGap < SCORING.nearMissBand) {
       this.nearMissCdMs = SCORING.nearMissCooldownMs;
       this.car.reportEvent({ type: 'nearMiss', gap: minGap, time: this.elapsedMs });
@@ -444,6 +518,7 @@ export class GameScene extends Phaser.Scene {
   private resetCar(): void {
     this.car.respawn(this.spawn.x, this.spawn.y, this.spawn.heading);
     this.tireMarks.clear();
+    this.drivenLine.clear();
     this.speedLines.clear();
   }
 }

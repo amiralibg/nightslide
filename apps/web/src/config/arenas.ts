@@ -224,7 +224,8 @@ const parkingLot: ArenaConfig = {
   wallThickness: 26,
   curbs: false,
   modes: ['scoring', 'gymkhana', 'timetrial'],
-  unlock: { kind: 'score', amount: 15_000 },
+  // first map unlock — should fall out of a couple of early 120s sessions
+  unlock: { kind: 'score', amount: 12_000 },
   lines: parkingLayout.lines,
   props: parkingLayout.props,
 };
@@ -314,7 +315,8 @@ const docklands: ArenaConfig = {
   wallThickness: 26,
   curbs: false,
   modes: ['scoring', 'gymkhana', 'timetrial'],
-  unlock: { kind: 'score', amount: 100_000 },
+  // rescaled for the 120s session (see the balance note in unlocks.ts)
+  unlock: { kind: 'score', amount: 70_000 },
   flag: 'docklands',
   props: [
     // container walls — three staggered rows forming the S-weave
@@ -374,7 +376,10 @@ const airfield: ArenaConfig = {
   blurb: 'A whole runway. Fourth-gear entries.',
   width: 3200,
   height: 1800,
-  spawn: { x: 500, y: 900, heading: 0 },
+  // offset south of the runway centreline: the old (500,900) put the nose 45px
+  // from the near orbit island and pointed straight at it, which is no way to
+  // start a map whose whole pitch is fourth-gear entries
+  spawn: { x: 400, y: 1010, heading: 0 },
   wallThickness: 28,
   curbs: false,
   modes: ['scoring', 'timetrial', 'survival'],

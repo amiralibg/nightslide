@@ -32,9 +32,16 @@ export class Hud {
   private valueNodes: Array<HTMLElement | null> = [];
   private extraNodes: Array<HTMLElement | null> = []; // e.g. combo timer fills
 
-  // animation state
+  // animation state. The roll/punch tweens are RETAINED so a new one can kill
+  // its predecessor — two live tweens writing the same node (a bank landing
+  // mid-roll, which is exactly what a long chain does) made the number fight
+  // itself and count backwards.
   private readonly scoreObj = { val: 0 };
   private scoreTarget = -1;
+  private rollTween?: gsap.core.Tween;
+  private rollPunch?: gsap.core.Tween;
+  private multPunch?: gsap.core.Tween;
+  private slamTimer?: number;
   private lastMult = 1;
   private lastSpeedKmh = -1;
 
@@ -92,6 +99,10 @@ export class Hud {
     }
     this.speedoEl.classList.toggle('hud__speedo--drift', t.drifting);
     this.speedoEl.style.setProperty('--slip', clamp01(t.slip01).toFixed(2));
+    // wall proximity reads as heat on the instrument: scoring pays more the
+    // closer the slide runs to something solid
+    this.speedoEl.style.setProperty('--prox', clamp01(t.proximity01).toFixed(2));
+    this.speedoEl.classList.toggle('hud__speedo--close', t.drifting && t.proximity01 > 0.55);
   }
 
   /** Build the DOM skeleton + cache the value/extra nodes per widget index. */
@@ -102,6 +113,12 @@ export class Hud {
     this.bannerEl.className = 'hud__banner';
     this.valueNodes = [];
     this.extraNodes = [];
+    // The score node is memoised against `scoreTarget`, so a rebuild would leave
+    // the fresh (empty) node blank until the total next CHANGED — which is
+    // exactly what happened when a mode adds a widget mid-run (e.g. the closing
+    // countdown banner). Drop the memo so the next update repaints it.
+    this.scoreTarget = -1;
+    this.rollTween?.kill();
 
     for (const w of widgets) {
       switch (w.kind) {
@@ -192,30 +209,97 @@ export class Hud {
     });
   }
 
-  /** Roll the score toward its new value with GSAP (banks are chunky, so this
-   *  fires only when the total actually changes). */
+  /**
+   * Roll the score toward its new value. Fires only when the total actually
+   * changes (banks are chunky), and the roll length scales with the SIZE of the
+   * bank — a +200 and a +80,000 shouldn't take the same 0.5s.
+   *
+   * Any in-flight roll is killed first and the new one starts from what's
+   * currently on screen, so a bank landing mid-roll reads as one continuous
+   * count-up instead of two tweens fighting over the same node.
+   */
   private rollScore(node: HTMLElement, target: number): void {
     if (target === this.scoreTarget) return;
+    const delta = Math.abs(target - this.scoreObj.val);
     this.scoreTarget = target;
-    gsap.to(this.scoreObj, {
+
+    this.rollTween?.kill();
+    this.rollTween = gsap.to(this.scoreObj, {
       val: target,
-      duration: 0.5,
-      ease: 'power2.out',
+      duration: clamp(0.35 + Math.log10(1 + delta) * 0.16, 0.35, 1.1),
+      ease: 'power3.out',
       onUpdate: () => {
         node.textContent = formatNum(this.scoreObj.val);
       },
     });
-    gsap.fromTo(node, { scale: 1.18 }, { scale: 1, duration: 0.35, ease: 'back.out(2.4)' });
+
+    // heft scales with the bank too, and the biggest ones slam the plate
+    const heft = clamp(delta / SLAM_DELTA, 0, 1);
+    this.rollPunch?.kill();
+    this.rollPunch = gsap.fromTo(
+      node,
+      { scale: 1 + 0.1 + heft * 0.22 },
+      { scale: 1, duration: 0.35 + heft * 0.25, ease: 'back.out(2.4)' },
+    );
+
+    const stat = node.parentElement;
+    if (stat && delta >= SLAM_DELTA) {
+      if (this.slamTimer !== undefined) clearTimeout(this.slamTimer);
+      stat.classList.remove('hud-stat--slam');
+      void stat.offsetWidth; // restart the animation on a back-to-back slam
+      stat.classList.add('hud-stat--slam');
+      this.slamTimer = window.setTimeout(() => {
+        stat.classList.remove('hud-stat--slam');
+        this.slamTimer = undefined;
+      }, 620);
+    }
   }
 
-  /** Punch the multiplier element each time it climbs a step. */
+  /** Punch the multiplier each time it climbs a step; sweep it when it cashes
+   *  out (a chain banking drops the multiplier back to 1). */
   private punchMult(node: HTMLElement, value: number): void {
+    const chip = node.parentElement;
     if (value > this.lastMult) {
-      gsap.fromTo(node, { scale: 1.5 }, { scale: 1, duration: 0.4, ease: 'back.out(3)' });
+      this.multPunch?.kill();
+      this.multPunch = gsap.fromTo(node, { scale: 1.5 }, { scale: 1, duration: 0.4, ease: 'back.out(3)' });
+      chip?.classList.remove('hud-combo--cashout');
+      chip?.classList.add('hud-combo--step');
+    } else if (value < this.lastMult) {
+      // cashed out: flash the chip, don't punch (the score plate has the focus)
+      chip?.classList.remove('hud-combo--step');
+      chip?.classList.add('hud-combo--cashout');
+      window.setTimeout(() => chip?.classList.remove('hud-combo--cashout'), 420);
     }
     this.lastMult = value;
   }
+
+  /**
+   * Drop all animation state. Called when a run starts or restarts — otherwise
+   * `scoreTarget`/`scoreObj` carry over and the fresh 0 rolls DOWN from the
+   * previous run's total.
+   */
+  reset(): void {
+    this.rollTween?.kill();
+    this.rollPunch?.kill();
+    this.multPunch?.kill();
+    this.rollTween = this.rollPunch = this.multPunch = undefined;
+    if (this.slamTimer !== undefined) {
+      clearTimeout(this.slamTimer);
+      this.slamTimer = undefined;
+    }
+    this.scoreObj.val = 0;
+    this.scoreTarget = -1;
+    this.lastMult = 1;
+    this.lastSpeedKmh = -1;
+    this.root.querySelectorAll('.hud-stat--slam').forEach((n) => n.classList.remove('hud-stat--slam'));
+    this.root
+      .querySelectorAll('.hud-combo--step, .hud-combo--cashout')
+      .forEach((n) => n.classList.remove('hud-combo--step', 'hud-combo--cashout'));
+  }
 }
+
+/** Bank size that earns the full slam treatment (matches SCORING.bigBankThreshold). */
+const SLAM_DELTA = 3000;
 
 /** Small DOM helper: element with class + optional text. */
 function el(tag: string, className: string, text?: string): HTMLElement {
@@ -249,4 +333,7 @@ function formatTime(ms: number): string {
 }
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
 }

@@ -60,6 +60,34 @@ export interface ModeContext {
   now: number;
   /** The id of the arena/map the run is on (so modes can pick a per-map course). */
   arenaId: string;
+  /**
+   * How close the car is to the nearest wall or prop, 0..1 (0 = clear, 1 =
+   * about to touch). The scene already measures this gap for near-miss
+   * detection; publishing it continuously lets a mode reward *proximity* —
+   * threading a slide along a wall — instead of only the discrete near miss.
+   * Updated every frame by the scene; `core/` is not involved.
+   */
+  proximity01: number;
+  /** ms since the handbrake was last pulled (Infinity if never this run). */
+  sinceHandbrakeMs: number;
+  /**
+   * The player car's texture id and world display size, for modes that draw a
+   * car-shaped object of their own — the Time Trial ghost. The scene owns these
+   * numbers; without them a mode would have to duplicate the constants.
+   */
+  carVisual: { id: string; length: number; width: number };
+  /**
+   * A rival's recorded line to race against, fetched by the shell before the
+   * run (the leaderboard leader's). Null when offline, unranked, or nobody has
+   * set one — the mode falls back to the local personal best.
+   */
+  rivalGhost: { track: GhostTrack; name: string } | null;
+  /**
+   * Whether the player wants ghost cars at all (settings). A mode still RECORDS
+   * its line when this is off — the recording is what gets uploaded on a new
+   * best — it just doesn't spawn anything to race.
+   */
+  ghosts: boolean;
 }
 
 /**
@@ -90,6 +118,20 @@ export interface HUDModel {
   widgets: HUDWidget[];
 }
 
+/**
+ * A recorded racing line, in its transport shape: quantised poses packed to
+ * base64 plus the gate splits. Defined here (not in the Time Trial mode) so the
+ * scene and shell can carry one around — out to the leaderboard, back in as a
+ * rival to race — without either layer importing the mode.
+ */
+export interface GhostTrack {
+  carId: string;
+  timeMs: number;
+  splits: number[];
+  /** base64 of the Int16 pose buffer. */
+  data: string;
+}
+
 // ── declarative results model ─────────────────────────────────────────────────
 export interface ResultsModel {
   title: string;
@@ -102,6 +144,8 @@ export interface ResultsModel {
   completed?: boolean;
   /** The run's best time in ms (Time Trial) — what the leaderboard ranks on. */
   timeMs?: number;
+  /** The line this run drove, when it's worth uploading (a new personal best). */
+  ghost?: GhostTrack;
   stats: Array<{ label: string; value: string; highlight?: boolean }>;
 }
 

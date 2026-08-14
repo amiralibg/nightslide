@@ -36,7 +36,12 @@ export class AudioManager {
 
   /** Toggle global mute; returns the new muted state. */
   toggleMute(): boolean {
-    this.muted = !this.muted;
+    return this.setMuted(!this.muted);
+  }
+
+  /** Set global mute absolutely (the sound preference); returns the new state. */
+  setMuted(muted: boolean): boolean {
+    this.muted = muted;
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : AUDIO.master, this.ctx.currentTime, 0.02);
     }

@@ -72,15 +72,26 @@ const docklands: TimeTrialConfig = {
 
 /** Airfield — a flat-out runway sprint through the slalom, loop the far island,
  *  and bring it home down the apron. */
+/**
+ * Airfield: weave the cone slalom, orbit the far island, return down the aprons.
+ *
+ * The gates sit in the GAPS between the slalom cones and on the opposite side
+ * of each, so the line actually weaves. (They were originally authored on the
+ * cones' own coordinates — the cone list uses top-left corners, so three gates
+ * ended up buried inside a collider and could never be reached.)
+ * Cones run at x = 900 + i·260, alternating y = 800 / 970.
+ */
 const airfield: TimeTrialConfig = {
   gates: [
-    { x: 900, y: 800 },
-    { x: 1420, y: 970 },
-    { x: 1940, y: 800 },
-    { x: 2605, y: 900 }, // the far orbit island
-    { x: 2200, y: 350 },
-    { x: 1100, y: 1350 },
-    { x: 500, y: 900 },
+    { x: 1045, y: 1010 }, // under cone 1…
+    { x: 1305, y: 790 }, // …over cone 2
+    { x: 1565, y: 1010 },
+    { x: 1825, y: 790 },
+    { x: 2085, y: 1010 }, // slalom done, now open it up
+    { x: 2780, y: 900 }, // round the far orbit island
+    { x: 2200, y: 350 }, // back along the north apron
+    { x: 1100, y: 1350 }, // cross to the south apron
+    { x: 420, y: 900 }, // home threshold
   ],
   gateRadius: 72,
   startSpeed: 25,

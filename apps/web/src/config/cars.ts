@@ -133,7 +133,9 @@ export const CARS: CarModel[] = [
     accent: 0xd946a8, // magenta livery
     glass: 0x0c1116,
     spriteAsset: 'assets/cars/kaze.svg',
-    unlock: { kind: 'score', amount: 150_000 },
+    // 150k was set against endless runs; it sits above the realistic ceiling of
+    // a 120s session (see the balance note in unlocks.ts)
+    unlock: { kind: 'score', amount: 100_000 },
     handling: {
       // competition drift build: the rear barely grips, the front always
       // bites — lives sideways at angles the others can't reach

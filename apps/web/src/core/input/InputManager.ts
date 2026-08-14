@@ -100,6 +100,7 @@ export class InputManager {
     check('resetCar', KEY_BINDINGS.resetCar);
     check('toggleDebug', KEY_BINDINGS.toggleDebug);
     check('mute', KEY_BINDINGS.mute);
+    check('map', KEY_BINDINGS.map);
 
     // gamepad edges: Start (9) = pause, Select/Back (8) = restart
     const pad = this.getPad();

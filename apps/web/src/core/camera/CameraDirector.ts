@@ -10,7 +10,11 @@ import type { CarState } from '../physics';
  */
 export class CameraDirector {
   private readonly cam: Phaser.Cameras.Scene2D.Camera;
-  private readonly baseZoom: number;
+  /** The device's default zoom, before the player's preference is applied. */
+  private readonly deviceZoom: number;
+  /** Player preferences (1 / 1 = the shipped behaviour); see setPreferences. */
+  private zoomScale = 1;
+  private shakeScale = 1;
   private currentZoom: number;
 
   private impactTimer = 0; // ms remaining
@@ -22,7 +26,26 @@ export class CameraDirector {
   ) {
     this.cam = scene.cameras.main;
     // touch players get a wider view so they can see (and choose) where to go
-    this.baseZoom = isTouchDevice() ? CAMERA.baseZoomTouch : CAMERA.baseZoom;
+    this.deviceZoom = isTouchDevice() ? CAMERA.baseZoomTouch : CAMERA.baseZoom;
+    this.currentZoom = this.deviceZoom;
+  }
+
+  private get baseZoom(): number {
+    return this.deviceZoom * this.zoomScale;
+  }
+
+  /**
+   * Apply the player's camera preferences. Multipliers over the tuned CAMERA
+   * constants rather than replacements, so the device-specific base (touch gets
+   * a wider view) and every feel constant still apply. `shake: 0` is a real
+   * accessibility off-switch, not a small number.
+   */
+  setPreferences(zoomScale: number, shakeScale: number): void {
+    this.zoomScale = zoomScale;
+    this.shakeScale = shakeScale;
+    // retarget immediately — waiting for update() would leave the menu
+    // background at the old zoom until the next run starts
+    this.cam.setZoom(this.baseZoom);
     this.currentZoom = this.baseZoom;
   }
 
@@ -63,7 +86,7 @@ export class CameraDirector {
       this.impactTimer -= dt * 1000;
       impactShake = this.impactMag * clamp(this.impactTimer / CAMERA.impactShakeMs, 0, 1);
     }
-    const total = Math.max(driftShake, impactShake);
+    const total = Math.max(driftShake, impactShake) * this.shakeScale;
     if (total > 0.0004) this.cam.shake(90, total, true);
   }
 }

@@ -1,6 +1,7 @@
 import {
   ARENA_LIST,
   CARS,
+  PLAYGROUND_OBJECTIVES,
   arenaById,
   carById,
   flagEnabled,
@@ -32,8 +33,37 @@ export interface ProfileStats {
   timeTrialsFinished: number;
 }
 
+/**
+ * Player-tunable preferences. Every default reproduces the behaviour that
+ * existed before settings were a thing, so a fresh profile plays identically —
+ * these are overrides, never a new baseline.
+ */
+export interface Settings {
+  /** Multiplier over the device's default camera zoom (lower = see more). */
+  cameraZoom: number;
+  /** Screen-shake scale; 0 turns shake off entirely. */
+  shake: number;
+  /** Vibration / gamepad rumble, where the device supports it. */
+  haptics: boolean;
+  /** Show the ghost car in Time Trial. */
+  ghosts: boolean;
+  /** Master sound. */
+  sound: boolean;
+  /** Mirror the on-screen touch controls (left-handed layout). */
+  mirrorTouch: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  cameraZoom: 1,
+  shake: 1,
+  haptics: true,
+  ghosts: true,
+  sound: true,
+  mirrorTouch: false,
+};
+
 export interface Profile {
-  version: 2;
+  version: 3;
   /** Leaderboard display name ('' until the player sets one). */
   name: string;
   /** Random device key — claims the name on the leaderboard (anti-impersonation). */
@@ -43,6 +73,9 @@ export interface Profile {
   legacyOwned: string[];
   /** Whether the driver briefing (tutorial) has been shown on this device. */
   tutorialSeen: boolean;
+  /** Completed playground practice objectives. */
+  playgroundDone: string[];
+  settings: Settings;
 }
 
 /** What a finished run changed — for the results screen. */
@@ -53,12 +86,30 @@ export interface UnlockReport {
 
 function freshProfile(): Profile {
   return {
-    version: 2,
+    version: 3,
     name: '',
     key: crypto.randomUUID(),
     stats: { runs: 0, bestScore: 0, bestComboX: 1, timeTrialsFinished: 0 },
     legacyOwned: [],
     tutorialSeen: false,
+    playgroundDone: [],
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
+/** Clamp/whitelist stored settings — a hand-edited localStorage entry must not
+ *  be able to put the camera at zoom 0 or shake at 50. */
+function sanitizeSettings(s: Partial<Settings>): Settings {
+  const num = (v: unknown, lo: number, hi: number, dflt: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
+  const bool = (v: unknown, dflt: boolean) => (typeof v === 'boolean' ? v : dflt);
+  return {
+    cameraZoom: num(s.cameraZoom, 0.6, 1.6, DEFAULT_SETTINGS.cameraZoom),
+    shake: num(s.shake, 0, 1.5, DEFAULT_SETTINGS.shake),
+    haptics: bool(s.haptics, DEFAULT_SETTINGS.haptics),
+    ghosts: bool(s.ghosts, DEFAULT_SETTINGS.ghosts),
+    sound: bool(s.sound, DEFAULT_SETTINGS.sound),
+    mirrorTouch: bool(s.mirrorTouch, DEFAULT_SETTINGS.mirrorTouch),
   };
 }
 
@@ -76,8 +127,11 @@ class Progression {
       if (!raw) return freshProfile();
       const p = JSON.parse(raw) as Record<string, unknown>;
       const base = freshProfile();
-      if (p.version === 2) {
+      // v2 → v3 added `settings`; everything else carries over untouched, and a
+      // v2 profile simply picks up the defaults (i.e. no behaviour change)
+      if (p.version === 2 || p.version === 3) {
         const stats = (p.stats ?? {}) as Partial<ProfileStats>;
+        const saved = (p.settings ?? {}) as Partial<Settings>;
         return {
           ...base, // base.key covers profiles saved before device keys existed
           name: typeof p.name === 'string' ? p.name : '',
@@ -85,6 +139,8 @@ class Progression {
           stats: { ...base.stats, ...stats },
           legacyOwned: Array.isArray(p.legacyOwned) ? (p.legacyOwned as string[]) : [],
           tutorialSeen: p.tutorialSeen === true,
+          playgroundDone: Array.isArray(p.playgroundDone) ? (p.playgroundDone as string[]) : [],
+          settings: sanitizeSettings(saved),
         };
       }
       // v1 (XP/credits) → v2: keep run count and bought cars; skill stats start fresh
@@ -132,6 +188,29 @@ class Progression {
     this.save();
   }
 
+  // ── settings ─────────────────────────────────────────────────────────────────
+  /** The player's preferences. Read-only — change one through {@link setSetting}
+   *  so it's sanitized and persisted. */
+  get settings(): Readonly<Settings> {
+    return this.profile.settings;
+  }
+
+  /**
+   * Change one preference. The whole block is re-sanitized rather than just the
+   * incoming key, so a profile that was hand-edited in devtools is repaired the
+   * first time anything is touched.
+   */
+  setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
+    this.profile.settings = sanitizeSettings({ ...this.profile.settings, [key]: value });
+    this.save();
+  }
+
+  /** Put every preference back to the shipped default. */
+  resetSettings(): void {
+    this.profile.settings = { ...DEFAULT_SETTINGS };
+    this.save();
+  }
+
   /** Whether the driver briefing has been seen on this device. */
   get tutorialSeen(): boolean {
     return this.profile.tutorialSeen;
@@ -140,6 +219,31 @@ class Progression {
   setTutorialSeen(): void {
     this.profile.tutorialSeen = true;
     this.save();
+  }
+
+  // ── playground practice objectives ──────────────────────────────────────────
+  isPlaygroundObjectiveDone(id: string): boolean {
+    return this.profile.playgroundDone.includes(id);
+  }
+
+  markPlaygroundObjectiveDone(id: string): boolean {
+    if (this.profile.playgroundDone.includes(id)) return false;
+    this.profile.playgroundDone.push(id);
+    this.save();
+    return true;
+  }
+
+  get playgroundObjectivesDone(): ReadonlyArray<string> {
+    return this.profile.playgroundDone;
+  }
+
+  getPlaygroundProgress(): { done: number; total: number } {
+    // count against the CURRENT objective list, not the raw stored ids — a
+    // retired or renamed objective would otherwise report "8/7"
+    return {
+      done: PLAYGROUND_OBJECTIVES.filter((o) => this.profile.playgroundDone.includes(o.id)).length,
+      total: PLAYGROUND_OBJECTIVES.length,
+    };
   }
 
   // ── milestones ───────────────────────────────────────────────────────────────

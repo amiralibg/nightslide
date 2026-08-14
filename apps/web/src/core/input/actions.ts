@@ -13,7 +13,7 @@ export interface DriveActions {
 }
 
 /** Discrete, edge-triggered UI/system actions. */
-export type DiscreteAction = 'pause' | 'restart' | 'resetCar' | 'toggleDebug' | 'mute';
+export type DiscreteAction = 'pause' | 'restart' | 'resetCar' | 'toggleDebug' | 'mute' | 'map';
 
 /** Default keyboard bindings (KeyboardEvent.code names; primary + alt). */
 export const KEY_BINDINGS = {
@@ -27,4 +27,5 @@ export const KEY_BINDINGS = {
   resetCar: ['KeyT'],
   toggleDebug: ['Backquote'],
   mute: ['KeyM'],
+  map: ['KeyN', 'Tab'],
 } as const;

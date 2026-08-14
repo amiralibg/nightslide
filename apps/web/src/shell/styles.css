@@ -184,6 +184,19 @@ body {
 .hud-stat--emphasis .hud-stat__value {
   color: var(--amber);
 }
+/* a big bank lands: the plate takes the ink for a beat, flat (no glow) */
+.hud-stat--slam .hud-stat__value {
+  animation: stat-slam 0.62s ease-out 1;
+}
+@keyframes stat-slam {
+  0%,
+  22% {
+    color: var(--gold);
+  }
+  100% {
+    color: var(--text-hi);
+  }
+}
 
 /* combo (top-right): bare number over a thin timer bar */
 .hud-combo {
@@ -209,6 +222,26 @@ body {
   line-height: 0.85;
   color: var(--amber);
   font-variant-numeric: tabular-nums;
+}
+/* combo climbed a step */
+.hud-combo--step {
+  border-color: var(--amber);
+}
+/* chain cashed out — the chip empties into the score plate */
+.hud-combo--cashout .hud-combo__value {
+  animation: combo-cashout 0.42s ease-out 1;
+}
+@keyframes combo-cashout {
+  0% {
+    color: var(--gold);
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    color: var(--amber);
+    transform: translateY(6px);
+    opacity: 0.55;
+  }
 }
 .hud-combo__bar {
   width: 100%;
@@ -290,6 +323,17 @@ body {
 .hud__speedo--drift .speedo__fill {
   stroke: var(--amber);
 }
+/* riding a wall while drifting — the slide is paying extra right now */
+.hud__speedo--close {
+  border-color: var(--amber);
+}
+.hud__speedo--close .speedo__drift {
+  opacity: 1;
+  color: var(--amber);
+}
+.hud__speedo--close .speedo__drift::after {
+  content: ' · CLOSE';
+}
 .speedo__readout {
   position: absolute;
   left: 0;
@@ -332,20 +376,52 @@ body {
 }
 
 /* floating score pops */
+/* score pops — every pop is absolutely positioned so retiring one costs no
+   layout and can't shove its neighbours mid-animation (ScorePopups.ts owns the
+   slot offsets; the inner node owns the entrance/exit) */
 .score-pops {
   position: absolute;
   left: clamp(16px, 3vw, 40px);
   bottom: 172px;
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 4px;
+  width: 0;
+  height: 0;
   pointer-events: none;
 }
 .score-pop {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  white-space: nowrap;
+  will-change: transform;
+}
+.score-pop__inner {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  padding: 2px 6px;
+  transform-origin: left bottom;
   will-change: transform, opacity;
+}
+/* big banks flash their plate once, flat — no glow (see RACE CONTROL rules) */
+.score-pop--slam .score-pop__inner {
+  animation: pop-slam 0.5s ease-out 1;
+}
+@keyframes pop-slam {
+  0% {
+    background: var(--amber);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.score-pop--slam .score-pop__label,
+.score-pop--slam .score-pop__amt {
+  animation: pop-slam-ink 0.5s ease-out 1;
+}
+@keyframes pop-slam-ink {
+  0% {
+    color: var(--void);
+  }
 }
 .score-pop__label {
   font-size: 11px;
@@ -655,28 +731,50 @@ body {
 .landing__dot {
   color: var(--amber);
 }
-/* Quiet signature line — reuse this phrasing on other apps. */
+/* Signature credit line */
 .landing__credit {
-  font-size: 13px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-low);
-  text-decoration: none;
-  opacity: 0.78;
-  transition: color 0.2s ease, opacity 0.2s ease;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--text-mid);
+  margin-top: 6px;
 }
-.landing__credit span {
+
+.landing__credit > span {
   color: var(--text-mid);
 }
-.landing__credit:hover,
-.landing__credit:focus-visible {
-  opacity: 1;
-  color: var(--text-mid);
-  outline: none;
+
+.landing__credit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--text-hi);
+  text-decoration: underline;
+  text-decoration-color: var(--grid);
+  text-underline-offset: 3px;
+  transition: color 0.18s ease, text-decoration-color 0.18s ease;
+  cursor: pointer;
 }
-.landing__credit:hover span,
-.landing__credit:focus-visible span {
+
+.landing__credit-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 1px solid var(--grid);
+}
+
+.landing__credit-link:hover,
+.landing__credit-link:focus-visible {
   color: var(--amber);
+  text-decoration-color: var(--amber);
+  outline: none;
 }
 
 /* ── the shelf: shared left-aligned layout for menus ──────────────────────── */
@@ -890,6 +988,72 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 8px;
 }
+/* the DAILY board tab reads as the accent one; its combo is fixed, so the
+   second row shows a label instead of mode tabs */
+.tab--daily.tab--on {
+  color: var(--amber);
+  border-bottom-color: var(--amber);
+}
+.boards__fixed {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-low);
+  padding: 6px 2px;
+}
+
+/* daily challenge strip — sits above the shelf as a shortcut past it.
+   Amber left rule marks it as THE action; everything else stays flat. */
+.daily-slot {
+  margin-bottom: 6px;
+}
+.daily {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  padding: 13px 16px;
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-left: 2px solid var(--amber);
+  color: var(--text-hi);
+  transition: border-color 0.15s ease;
+}
+.daily:hover {
+  border-color: var(--amber);
+}
+.daily__tag {
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+.daily__combo {
+  flex: 1;
+  font-size: 14px;
+  color: var(--text-mid);
+}
+.daily__combo b {
+  color: var(--text-hi);
+  font-weight: 600;
+}
+.daily__sep {
+  margin: 0 7px;
+  color: var(--text-low);
+}
+.daily__free {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--teal);
+  border: 1px solid var(--hairline);
+  padding: 3px 7px;
+}
+.daily__go {
+  color: var(--amber);
+}
+
 .mrow {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -935,6 +1099,129 @@ body {
 .mrow:hover .mrow__go {
   color: var(--amber);
   transform: translateX(3px);
+}
+
+/* ── settings rows ────────────────────────────────────────────────────────── */
+.screen--settings {
+  background: rgba(5, 7, 10, 0.66);
+}
+.opts {
+  display: flex;
+  flex-direction: column;
+  gap: 1px; /* the hairline between rows IS the gap */
+  background: var(--hairline);
+  border: 1px solid var(--hairline);
+}
+.opt {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 16px;
+  background: var(--panel);
+}
+.opt__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.opt__text b {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-hi);
+}
+.opt__text em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-low);
+}
+
+/* on/off switch — a flat track with a square knob, no glow */
+.sw {
+  flex: none;
+  width: 52px;
+  height: 26px;
+  padding: 3px;
+  background: var(--void);
+  border: 1px solid var(--grid);
+  border-radius: 0;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.sw:hover {
+  border-color: var(--text-mid);
+}
+.sw__knob {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: var(--text-low);
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+.sw--on {
+  border-color: var(--amber);
+}
+.sw--on .sw__knob {
+  background: var(--amber);
+  transform: translateX(26px);
+}
+
+/* slider + live readout */
+.opt__slider {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.opt__slider input[type='range'] {
+  width: clamp(110px, 22vw, 180px);
+  height: 2px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--grid);
+  cursor: none;
+}
+.opt__slider input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 12px;
+  height: 18px;
+  background: var(--amber);
+  border: none;
+  border-radius: 0;
+}
+.opt__slider input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 18px;
+  background: var(--amber);
+  border: none;
+  border-radius: 0;
+}
+.opt__value {
+  min-width: 44px;
+  text-align: right;
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  color: var(--text-mid);
+}
+.link-btn--quiet {
+  letter-spacing: 0.18em;
+}
+
+@media (max-width: 620px) {
+  .opt {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .opt__slider {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .opt__slider input[type='range'] {
+    width: 100%;
+  }
 }
 
 /* driver-name pill */
@@ -1411,19 +1698,59 @@ body {
   color: var(--green);
 }
 
-.tc-pause {
+/* left-handed layout: the two clusters trade sides, nothing else changes */
+.touch-controls--mirror .tc-steer {
+  left: auto;
+  right: clamp(12px, 4vw, 44px);
+  flex-direction: row-reverse;
+}
+.touch-controls--mirror .tc-cluster {
+  right: auto;
+  left: clamp(12px, 4vw, 44px);
+}
+
+.tc-top-bar {
   position: absolute;
   top: clamp(10px, 2.6vw, 16px);
   left: 50%;
   transform: translateX(-50%);
-  width: 52px;
-  height: 40px;
+  display: flex;
+  gap: 8px;
+  z-index: 10;
+}
+
+.tc-btn {
   font-family: var(--font-pixel);
-  font-size: 16px;
+  font-size: 15px;
   color: var(--text-mid);
-  background: rgba(8, 10, 13, 0.55);
+  background: rgba(8, 10, 13, 0.65);
   border: 1px solid var(--hairline);
   border-radius: 4px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.tc-btn:active {
+  background: rgba(255, 160, 51, 0.2);
+  border-color: var(--amber);
+  color: var(--text-hi);
+}
+
+.tc-pause {
+  width: 44px;
+}
+
+.tc-map {
+  width: 48px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 /* touch runs: keyboard hint + brand are noise */
@@ -1515,6 +1842,14 @@ body.touch-active .score-pops {
   bottom: auto;
   top: 168px;
   left: clamp(10px, 2.6vw, 16px);
+}
+/* touch stacks DOWN from the top anchor (ScorePopups.relayout flips the sign) */
+body.touch-active .score-pop {
+  bottom: auto;
+  top: 0;
+}
+body.touch-active .score-pop__inner {
+  transform-origin: left top;
 }
 
 /* narrow screens: shelf header wraps, tile rails become an even 3-up grid
@@ -1651,3 +1986,166 @@ body.touch-active .score-pops {
   color: var(--gold);
   margin-bottom: 6px;
 }
+
+/* ── Tactical Map Overlay ─────────────────────────────────────────────────── */
+.screen--map {
+  background: rgba(5, 7, 10, 0.78);
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(12px, 3vw, 28px);
+}
+
+.map-modal {
+  width: min(780px, 94vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 28px;
+  background: var(--panel);
+  border: 1px solid var(--grid);
+  border-top: 2px solid var(--amber);
+  box-sizing: border-box;
+}
+
+.map-modal__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid var(--hairline);
+  padding-bottom: 12px;
+}
+
+.map-modal__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.map-modal__tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.map-modal__title {
+  font-family: var(--font-hero);
+  font-size: clamp(22px, 3.2vw, 32px);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.map-modal__dim {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text-mid);
+}
+
+.map-modal__legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-mid);
+  text-transform: uppercase;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.legend-dot--player {
+  background: var(--gold);
+  box-shadow: 0 0 6px var(--amber);
+}
+
+.legend-dot--spawn {
+  background: var(--teal);
+}
+
+.legend-dot--pillar {
+  background: var(--teal);
+}
+
+.legend-dot--wall {
+  background: #3a444e;
+  border-radius: 1px;
+}
+
+/* a stroke, not a dot — it stands for the rubber laid on the map */
+.legend-dot--line {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--gold);
+  opacity: 0.75;
+}
+
+.map-modal__viewport {
+  width: 100%;
+  max-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #05070a;
+  border: 1px solid var(--grid);
+  overflow: hidden;
+}
+
+.map-modal__svg {
+  width: 100%;
+  height: auto;
+  max-height: 58vh;
+  display: block;
+}
+
+.map-modal__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.map-modal__hint {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-mid);
+}
+
+.map-modal__hint kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  color: var(--text-hi);
+  background: var(--ink);
+  border: 1px solid var(--grid);
+  margin: 0 2px;
+}
+
+.map-modal__actions {
+  display: flex;
+  gap: 8px;
+}
+
