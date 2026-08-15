@@ -700,7 +700,7 @@ export function buildPause(nav: Nav): HTMLElement {
   const actions = el.querySelector('.panel__actions')!;
   actions.append(
     makeButton(nav, 'Resume', { primary: true, onClick: () => nav.resume() }),
-    makeButton(nav, 'View Map', { onClick: () => nav.openMap() }),
+    makeButton(nav, 'View Map', { onClick: () => nav.requestMap() }),
     makeButton(nav, 'Restart', { onClick: () => nav.restart() }),
     makeButton(nav, 'Settings', { onClick: () => nav.openSettings() }),
     makeButton(nav, 'End run', { onClick: () => nav.endRun() }),
@@ -800,9 +800,12 @@ export function buildMapOverlay(
   arenaId: string,
   carPose?: { x: number; y: number; heading: number },
   trail?: number[][],
+  /** Opened from the pause panel — closing goes back there, not into the run. */
+  fromPause = false,
 ): HTMLElement {
   const arena = arenaById(arenaId);
   const hasTrail = (trail?.length ?? 0) > 0;
+  const back = fromPause ? 'Back' : 'Resume';
   const el = frag(`
     <section class="screen screen--map">
       <div class="map-modal panel reveal">
@@ -824,7 +827,7 @@ export function buildMapOverlay(
           ${renderFullMapSvg(arena, carPose, trail)}
         </div>
         <div class="map-modal__footer">
-          <span class="map-modal__hint">Press <kbd>ESC</kbd> or <kbd>TAB</kbd> / <kbd>N</kbd> to resume</span>
+          <span class="map-modal__hint">Press <kbd>ESC</kbd> or <kbd>TAB</kbd> / <kbd>N</kbd> to ${back.toLowerCase()}</span>
           <div class="map-modal__actions"></div>
         </div>
       </div>
@@ -833,7 +836,7 @@ export function buildMapOverlay(
 
   const actions = el.querySelector('.map-modal__actions')!;
   actions.appendChild(
-    makeButton(nav, 'Resume', { primary: true, onClick: () => nav.closeMap() }),
+    makeButton(nav, back, { primary: true, onClick: () => nav.closeMap() }),
   );
 
   el.addEventListener('click', (e) => {

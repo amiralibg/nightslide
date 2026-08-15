@@ -49,6 +49,12 @@ export const GAME_EVENTS = {
   uiSound: 'nightslide:ui:sound',
   /** shell → game: the player's preferences changed; payload: {@link SettingsCommand}. */
   cmdSettings: 'nightslide:cmd:settings',
+  /**
+   * shell → game: the player asked for the map from a menu; no payload. The
+   * scene answers with {@link GAME_EVENTS.openMap}. The shell can't build that
+   * payload itself — only the scene knows where the car is and what it's driven.
+   */
+  cmdOpenMap: 'nightslide:cmd:openMap',
 } as const;
 
 /**

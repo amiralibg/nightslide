@@ -215,6 +215,9 @@ export class GameScene extends Phaser.Scene {
     ev.on(GAME_EVENTS.cmdTouchAction, (a: DiscreteAction) => this.input2.pressTouchAction(a));
     ev.on(GAME_EVENTS.uiSound, (name: 'hover' | 'confirm' | 'back' | 'whoosh') => this.audio.ui(name));
     ev.on(GAME_EVENTS.cmdSettings, (s: SettingsCommand) => this.applySettings(s));
+    // opened from the pause menu, where the run is already stopped — the scene
+    // still owns the car pose and the driven line, so it builds the payload
+    ev.on(GAME_EVENTS.cmdOpenMap, () => this.openMap());
   }
 
   /**
@@ -389,21 +392,31 @@ export class GameScene extends Phaser.Scene {
           this.running = false;
           this.game.events.emit(GAME_EVENTS.pause);
         } else if (action === 'map') {
-          this.running = false;
-          const s = this.car.getState();
-          // the slide in progress is over as far as the record goes — the sim is
-          // about to stop, so close it now or it would join to wherever the car
-          // is when play resumes
-          this.drivenLine.close();
-          this.game.events.emit(GAME_EVENTS.openMap, {
-            arenaId: this.currentArenaId,
-            car: { x: s.x, y: s.y, heading: s.heading },
-            trail: this.drivenLine.snapshot(),
-          } satisfies MapPayload);
+          this.openMap();
         } else if (action === 'resetCar') this.resetCar();
         else if (action === 'restart') this.startMode(this.currentModeId);
       }
     }
+  }
+
+  /**
+   * Stop the sim and hand the shell everything the tactical overlay needs.
+   * Reached two ways — the in-run map key, and the pause menu's View Map, which
+   * comes back through {@link GAME_EVENTS.cmdOpenMap}. Both go through here so
+   * the overlay is never built from a half-empty payload the shell guessed at.
+   */
+  private openMap(): void {
+    this.running = false;
+    const s = this.car.getState();
+    // the slide in progress is over as far as the record goes — the sim has
+    // stopped, so close it now or it would join to wherever the car is when
+    // play resumes
+    this.drivenLine.close();
+    this.game.events.emit(GAME_EVENTS.openMap, {
+      arenaId: this.currentArenaId,
+      car: { x: s.x, y: s.y, heading: s.heading },
+      trail: this.drivenLine.snapshot(),
+    } satisfies MapPayload);
   }
 
   // ── presentation ──────────────────────────────────────────────────────────────

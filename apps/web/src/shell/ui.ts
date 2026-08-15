@@ -21,9 +21,12 @@ export interface Nav {
   openSettings(): void;
   /** Leave settings, back to wherever they were opened from. */
   closeSettings(): void;
-  /** Open the full map overlay. Called with no argument from the menus (no run
-   *  in progress, so no car marker and no lines); the scene supplies the rest. */
-  openMap(data?: Partial<MapPayload>): void;
+  /** Ask the game to open the full map overlay. Goes via the scene, which is the
+   *  only thing that knows where the car is and what it has driven. */
+  requestMap(): void;
+  /** Render the map overlay from the scene's payload. Not for screens to call —
+   *  use {@link requestMap}, or the overlay comes up without a car on it. */
+  openMap(data: MapPayload): void;
   /** Close the full map overlay. */
   closeMap(): void;
   /** A preference changed — push it to the game and the touch controls now. */

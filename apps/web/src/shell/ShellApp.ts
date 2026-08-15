@@ -78,6 +78,8 @@ export class ShellApp implements Nav {
   private dailyRun = false;
   /** Where the settings screen was opened from, so ← goes back there. */
   private settingsFrom: 'landing' | 'paused' = 'landing';
+  /** Where the map overlay was opened from, so closing it returns there. */
+  private mapFrom: 'playing' | 'paused' = 'playing';
 
   constructor(
     root: HTMLElement,
@@ -233,16 +235,33 @@ export class ShellApp implements Nav {
     this.backToLanding();
   }
 
-  /** Full bird's-eye map overlay. */
-  openMap(data?: Partial<MapPayload>): void {
+  /**
+   * Ask the scene for the map. The shell has no idea where the car is or what
+   * it has driven, so it must not build the overlay itself — it asks, and the
+   * scene answers on {@link GAME_EVENTS.openMap}.
+   */
+  requestMap(): void {
+    if (this.state !== 'playing' && this.state !== 'paused') return;
+    this.bus.emit(GAME_EVENTS.cmdOpenMap);
+  }
+
+  /** Full bird's-eye map overlay, built from the scene's payload. */
+  openMap(data: MapPayload): void {
     this.ui('whoosh');
+    // remember where this was opened from: closing must not drop a player who
+    // deliberately paused straight back into the run
+    this.mapFrom = this.state === 'paused' ? 'paused' : 'playing';
     this.state = 'map';
     this.haptics.stop();
     this.showHint(false);
-    void this.swap(buildMapOverlay(this, data?.arenaId ?? this.selectedArena, data?.car, data?.trail));
+    void this.swap(buildMapOverlay(this, data.arenaId, data.car, data.trail, this.mapFrom === 'paused'));
   }
 
   closeMap(): void {
+    if (this.mapFrom === 'paused') {
+      this.showPause();
+      return;
+    }
     this.resume();
   }
 
