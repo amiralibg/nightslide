@@ -78,7 +78,9 @@ const docklands: GymkhanaConfig = {
     { x: 1500, y: 400 },
     { x: 1880, y: 480 },
     { x: 1900, y: 900 },
-    { x: 1500, y: 1250 },
+    // sweeps back past the tire stack at (1500,1250) — the gate used to sit on
+    // the stack's own top-left corner, i.e. inside it, so it was unreachable
+    { x: 1380, y: 1350 },
   ],
   gateRadius: 66,
   startSpeed: 25,

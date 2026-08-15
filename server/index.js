@@ -5,6 +5,7 @@ import express from 'express';
 import { initDb } from './db.js';
 import { cors } from './middleware.js';
 import { admin } from './routes/admin.js';
+import { daily } from './routes/daily.js';
 import { events } from './routes/events.js';
 import { flags } from './routes/flags.js';
 import { scores } from './routes/scores.js';
@@ -23,11 +24,17 @@ const PORT = Number(process.env.PORT ?? 3000);
 const adminHtml = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'admin.html'), 'utf8');
 
 const app = express();
+// A Time Trial submit carries a ghost (the recorded racing line), so the scores
+// route gets a bigger body budget than everything else. Mounted FIRST so it
+// parses those requests before the tight global limit sees them; the ghost
+// itself is still capped and validated in routes/scores.js.
+app.use('/api/scores', express.json({ limit: '96kb' }));
 app.use(express.json({ limit: '2kb' }));
 app.use(cors);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/scores', scores);
+app.use('/api/daily', daily);
 app.use('/api/flags', flags);
 app.use('/api/events', events);
 app.use('/api/admin', admin);

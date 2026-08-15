@@ -1,5 +1,6 @@
 import type { CarController, CarEvent } from '../core';
 import type { PhysicsConfig, PhysicsPresetName } from '../config';
+import type { GhostTrack } from '../modes';
 
 /**
  * Event names on the global game bus (`game.events`). This is the seam between
@@ -20,6 +21,8 @@ export const GAME_EVENTS = {
   toggleDebug: 'nightslide:toggleDebug',
   /** game → shell: the player hit pause in-run; no payload. */
   pause: 'nightslide:pause',
+  /** game → shell: open full-map overlay; payload: MapPayload. */
+  openMap: 'nightslide:openMap',
   /** game → shell: run finished; payload: ResultsModel. */
   results: 'nightslide:results',
   /** mode → scene/shell: a presentation cue; payload: JuiceCue. */
@@ -44,7 +47,32 @@ export const GAME_EVENTS = {
   cmdTouchAction: 'nightslide:cmd:touchAction',
   /** shell → game: play a UI sfx; payload: UiSoundName. */
   uiSound: 'nightslide:ui:sound',
+  /** shell → game: the player's preferences changed; payload: {@link SettingsCommand}. */
+  cmdSettings: 'nightslide:cmd:settings',
+  /**
+   * shell → game: the player asked for the map from a menu; no payload. The
+   * scene answers with {@link GAME_EVENTS.openMap}. The shell can't build that
+   * payload itself — only the scene knows where the car is and what it's driven.
+   */
+  cmdOpenMap: 'nightslide:cmd:openMap',
 } as const;
+
+/**
+ * Payload for {@link GAME_EVENTS.cmdSettings} — the slice of the player's
+ * preferences the GAME acts on. Deliberately its own shape rather than the
+ * shell's `Settings` type: `progress/` is a shell-tier module, and the game must
+ * not import it. Defaults (1 / 1 / true / true) reproduce the original feel.
+ */
+export interface SettingsCommand {
+  /** Multiplier over the device's default camera zoom (lower = see more). */
+  cameraZoom: number;
+  /** Screen-shake scale; 0 disables shake entirely. */
+  shake: number;
+  /** Master sound. */
+  sound: boolean;
+  /** Whether Time Trial should spawn a ghost car to race. */
+  ghosts: boolean;
+}
 
 /** UI sound effects the shell can request (synthesised by the AudioManager). */
 export type UiSoundName = 'hover' | 'confirm' | 'back' | 'whoosh';
@@ -56,6 +84,20 @@ export interface StartCommand {
   carId?: string;
   /** Optional arena/map id to load before the run. */
   arenaId?: string;
+  /** A rival's recorded line for the mode to race against (the shell fetches it). */
+  rivalGhost?: { track: GhostTrack; name: string } | null;
+}
+
+/** Payload for {@link GAME_EVENTS.openMap}. */
+export interface MapPayload {
+  arenaId: string;
+  car: { x: number; y: number; heading: number };
+  /**
+   * The lines the player has laid this run: one flat [x, y, x, y, …] per slide,
+   * in world coordinates, already decimated for map scale. The overlay doubles
+   * as a "where have I been painting" view; empty on a clean run.
+   */
+  trail: number[][];
 }
 
 /** Per-frame driving telemetry for the persistent HUD instruments. Emitted by the
@@ -70,6 +112,8 @@ export interface TelemetryPayload {
   slip01: number;
   /** Whether the car is currently in a scored drift. */
   drifting: boolean;
+  /** Closeness to the nearest wall/prop (0..1) — drives the proximity readout. */
+  proximity01: number;
 }
 
 /** Handed to the shell / dev panel when the game is ready to wire up. */
@@ -83,6 +127,6 @@ export interface GameReadyPayload {
 }
 
 // Re-export the model types the shell consumes, so it imports from one place.
-export type { HUDModel, HUDWidget, ResultsModel, JuiceCue } from '../modes';
+export type { HUDModel, HUDWidget, ResultsModel, JuiceCue, GhostTrack } from '../modes';
 export type { DriveActions, DiscreteAction } from '../core';
 export type { CarEvent };

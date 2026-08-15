@@ -1,5 +1,5 @@
 import gsap from 'gsap';
-import type { UiSoundName } from '../game';
+import type { MapPayload, UiSoundName } from '../game';
 
 /**
  * Nav — the slice of ShellApp the screens are allowed to call. Screens describe
@@ -14,7 +14,23 @@ export interface Nav {
   selectCar(carId: string): void;
   selectArena(arenaId: string): void;
   selectMode(modeId: string): void;
+  /** Launch today's daily challenge (fixed combo, unlock gates ignored). */
+  startDaily(): void;
   openLeaderboard(): void;
+  /** Open the settings shelf (from the landing screen or the pause panel). */
+  openSettings(): void;
+  /** Leave settings, back to wherever they were opened from. */
+  closeSettings(): void;
+  /** Ask the game to open the full map overlay. Goes via the scene, which is the
+   *  only thing that knows where the car is and what it has driven. */
+  requestMap(): void;
+  /** Render the map overlay from the scene's payload. Not for screens to call —
+   *  use {@link requestMap}, or the overlay comes up without a car on it. */
+  openMap(data: MapPayload): void;
+  /** Close the full map overlay. */
+  closeMap(): void;
+  /** A preference changed — push it to the game and the touch controls now. */
+  settingsChanged(): void;
   resume(): void;
   restart(): void;
   endRun(): void;
@@ -65,22 +81,20 @@ export function frag(html: string): HTMLElement {
 
 /**
  * Signature credit — the catchphrase to reuse across Amirali apps.
- * Quiet footnote, name links out to GitHub.
+ * Quiet footnote, name links out to X (Twitter).
  */
 export const DEVELOPER_CREDIT = {
   phrase: 'Built by',
-  name: 'Amirali Beigi',
-  url: 'https://github.com/amiralibg',
+  name: 'amiralibgi',
+  url: 'https://x.com/_amiralibgi',
+  avatar: '/amirali.jpg',
 } as const;
 
 /** Quiet linked credit line for the landing footnote. */
-export function makeDeveloperCredit(): HTMLAnchorElement {
-  const a = document.createElement('a');
-  a.className = 'landing__credit';
-  a.href = DEVELOPER_CREDIT.url;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  a.dataset.cursor = 'hover';
-  a.innerHTML = `${DEVELOPER_CREDIT.phrase} <span>${DEVELOPER_CREDIT.name}</span>`;
-  return a;
+export function makeDeveloperCredit(): HTMLElement {
+  const div = document.createElement('div');
+  div.className = 'landing__credit';
+  div.dir = 'ltr';
+  div.innerHTML = `<span>${DEVELOPER_CREDIT.phrase}</span><a href="${DEVELOPER_CREDIT.url}" target="_blank" rel="noreferrer" class="landing__credit-link" data-cursor="hover"><img src="${DEVELOPER_CREDIT.avatar}" alt="" loading="lazy" class="landing__credit-avatar" /><span>${DEVELOPER_CREDIT.name}</span></a>`;
+  return div;
 }

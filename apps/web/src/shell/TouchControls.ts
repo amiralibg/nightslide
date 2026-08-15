@@ -27,7 +27,10 @@ export class TouchControls {
         <button class="tc-key tc-key--l" aria-label="Steer left">◀</button>
         <button class="tc-key tc-key--r" aria-label="Steer right">▶</button>
       </div>
-      <button class="tc-pause" aria-label="Pause">II</button>
+      <div class="tc-top-bar">
+        <button class="tc-btn tc-map" aria-label="Map">MAP</button>
+        <button class="tc-btn tc-pause" aria-label="Pause">II</button>
+      </div>
       <div class="tc-cluster">
         <button class="tc-key tc-key--hand" aria-label="Handbrake">DRIFT</button>
         <button class="tc-key tc-key--rev" aria-label="Brake / reverse">REV</button>
@@ -40,6 +43,10 @@ export class TouchControls {
     this.wireHold(this.root.querySelector('.tc-key--gas') as HTMLElement, 'throttle', 1);
     this.wireHold(this.root.querySelector('.tc-key--rev') as HTMLElement, 'brake', 1);
     this.wireHold(this.root.querySelector('.tc-key--hand') as HTMLElement, 'handbrake', true);
+    (this.root.querySelector('.tc-map') as HTMLElement).addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.bus.emit(GAME_EVENTS.cmdTouchAction, 'map');
+    });
     (this.root.querySelector('.tc-pause') as HTMLElement).addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.bus.emit(GAME_EVENTS.cmdTouchAction, 'pause');
@@ -49,6 +56,15 @@ export class TouchControls {
   /** Show only when this is a touch device. */
   static isTouch(): boolean {
     return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  }
+
+  /**
+   * Mirror the layout (steering to the right, throttle cluster to the left).
+   * Purely a CSS swap — the buttons keep their meaning, so nothing about the
+   * input mapping changes.
+   */
+  setMirrored(mirror: boolean): void {
+    this.root.classList.toggle('touch-controls--mirror', mirror);
   }
 
   setVisible(show: boolean): void {

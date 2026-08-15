@@ -5,9 +5,19 @@
  * to every player with no other code change. Flagged-off maps still show in
  * the picker as "coming soon" teasers.
  */
+/**
+ * Both maps were audited gate-by-gate and released (2026-08-12): every mode
+ * they offer is completable end to end.
+ *
+ * These are only the DEFAULTS. A `flags` row in the database still wins via
+ * `applyRemoteFlags`, so a released map can be pulled back remotely without a
+ * redeploy — but that also means a stale `enabled = false` row keeps it hidden.
+ * Flip both toggles in the admin panel on any environment that booted before
+ * this release.
+ */
 export const FLAGS: Record<string, boolean> = {
-  docklands: false,
-  airfield: false,
+  docklands: true,
+  airfield: true,
 };
 
 /** True when the content behind `flag` is released (no flag = always on). */

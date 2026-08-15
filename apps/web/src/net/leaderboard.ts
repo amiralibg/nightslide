@@ -51,6 +51,8 @@ export async function submitScore(entry: {
   mode: string;
   car: string;
   value: number;
+  /** Recorded racing line (Time Trial). Stored with the row so others can race it. */
+  ghost?: WireGhost;
 }): Promise<SubmitResult | 'taken' | null> {
   try {
     const res = await fetch(`${BASE}/api/scores`, {
@@ -65,6 +67,33 @@ export async function submitScore(entry: {
   } catch {
     return null;
   }
+}
+
+/**
+ * A ghost as it travels over the wire — the same packed shape the local ghost
+ * store uses, so a downloaded ghost and a local one are interchangeable.
+ */
+export interface WireGhost {
+  carId: string;
+  timeMs: number;
+  splits: number[];
+  /** base64 of the Int16 pose buffer. */
+  data: string;
+}
+
+export interface GhostResponse {
+  /** Whose line this is — shown as attribution while you race it. */
+  name: string;
+  car: string;
+  value: number;
+  ghost: WireGhost;
+}
+
+/** The board leader's recorded line for this map+mode (null = none / offline). */
+export function fetchGhost(map: string, mode: string, name?: string): Promise<GhostResponse | null> {
+  const q = new URLSearchParams({ map, mode });
+  if (name) q.set('name', name);
+  return call<GhostResponse>(`/api/scores/ghost?${q}`);
 }
 
 /** Anonymous analytics ping (run started/finished) — fire and forget. */

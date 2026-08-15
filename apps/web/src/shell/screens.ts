@@ -12,6 +12,7 @@ import {
   type CarModel,
 } from '../config';
 import type { ResultsModel } from '../game';
+import { fetchDailyBoard, type DailyChallenge } from '../net/daily';
 import { fetchBoard, formatValue, type SubmitResult } from '../net/leaderboard';
 import { progress, type UnlockReport } from '../progress';
 import { askName } from './Modal';
@@ -72,13 +73,19 @@ export function buildLanding(nav: Nav): HTMLElement {
     makeButton(nav, 'START ENGINE', { primary: true, onClick: () => nav.enterModeSelect() }),
     makeButton(nav, 'HOW TO DRIVE', { onClick: () => nav.openTutorial() }),
     makeButton(nav, 'LEADERBOARDS', { onClick: () => nav.openLeaderboard() }),
+    makeButton(nav, 'SETTINGS', { onClick: () => nav.openSettings() }),
   );
   el.querySelector('.landing__foot')!.append(makeDeveloperCredit());
   return el;
 }
 
 // ── mode select ─────────────────────────────────────────────────────────────────
-export function buildModeSelect(nav: Nav, selectedCar: string, selectedArena: string): HTMLElement {
+export function buildModeSelect(
+  nav: Nav,
+  selectedCar: string,
+  selectedArena: string,
+  daily: DailyChallenge | null = null,
+): HTMLElement {
   const el = frag(`
     <section class="screen screen--modes">
       <div class="shelf">
@@ -87,6 +94,8 @@ export function buildModeSelect(nav: Nav, selectedCar: string, selectedArena: st
           <h2 class="modes__title">Build your run</h2>
           <button class="pilot" data-cursor="hover" title="Leaderboard name"></button>
         </header>
+
+        <div class="daily-slot reveal"></div>
 
         <div class="sec reveal">
           <div class="sec__head"><span class="sec__no">01</span><span class="sec__name">Car</span><span class="sec__rule"></span></div>
@@ -246,11 +255,14 @@ export function buildModeSelect(nav: Nav, selectedCar: string, selectedArena: st
     offered.forEach((id, i) => {
       const meta = MODES.find((m) => m.id === id);
       if (!meta) return;
+      const isPlayground = meta.id === 'playground';
+      const pg = isPlayground ? progress.getPlaygroundProgress() : null;
+      const tagText = pg ? `${meta.tag} [${pg.done}/${pg.total} cleared]` : meta.tag;
       const row = frag(`
         <button class="mrow" data-cursor="hover">
           <span class="mrow__no">0${i + 1}</span>
           <span class="mrow__title">${meta.title}</span>
-          <span class="mrow__tag">${meta.tag}</span>
+          <span class="mrow__tag">${tagText}</span>
           <span class="mrow__go">→</span>
         </button>`);
       row.addEventListener('pointerenter', () => nav.ui('hover'));
@@ -262,6 +274,40 @@ export function buildModeSelect(nav: Nav, selectedCar: string, selectedArena: st
     });
   };
 
+  // ── daily challenge: one fixed combo for everyone, unlocks ignored ────────
+  // Sits above the build-your-run shelf because it's a shortcut past it: the
+  // car and map are already decided, you just drive. Hidden entirely when the
+  // API is unreachable (fetchDaily returned null).
+  const renderDaily = () => {
+    const slot = el.querySelector('.daily-slot') as HTMLElement;
+    if (!daily) {
+      slot.remove();
+      return;
+    }
+    const arena = arenaById(daily.map);
+    const car = carById(daily.car);
+    const meta = MODES.find((m) => m.id === daily.mode);
+    const locked = !progress.isCarUnlocked(car.id) || !progress.isArenaUnlocked(arena.id);
+    slot.innerHTML = `
+      <button class="daily" data-cursor="hover">
+        <span class="daily__tag">Daily</span>
+        <span class="daily__combo">
+          <b>${escapeHtml(meta?.title ?? daily.mode)}</b>
+          <span class="daily__sep">·</span>${escapeHtml(arena.name)}
+          <span class="daily__sep">·</span>${escapeHtml(car.name)}
+        </span>
+        ${locked ? '<span class="daily__free">unlocked for today</span>' : ''}
+        <span class="daily__go">→</span>
+      </button>`;
+    const btn = slot.querySelector('.daily') as HTMLButtonElement;
+    btn.addEventListener('pointerenter', () => nav.ui('hover'));
+    btn.addEventListener('click', () => {
+      nav.ui('confirm');
+      nav.startDaily();
+    });
+  };
+
+  renderDaily();
   renderCars();
   renderMaps();
   renderModeRows();
@@ -384,6 +430,9 @@ export function buildLeaderboard(nav: Nav, initialArena: string, initialMode: st
   let map = releasedArenas.some((a) => a.id === initialArena) ? initialArena : releasedArenas[0]!.id;
   let mode = initialMode;
   let epoch = 0;
+  /** The DAILY tab is a pseudo-map: one board, combo fixed by the server. */
+  let showDaily = false;
+  let dailyCombo: DailyChallenge | null = null;
 
   const ensureModeValid = () => {
     const offered = arenaById(map).modes;
@@ -392,10 +441,19 @@ export function buildLeaderboard(nav: Nav, initialArena: string, initialMode: st
 
   const renderTabs = () => {
     mapRow.innerHTML = '';
+    const dailyTab = frag(`<button class="tab tab--daily${showDaily ? ' tab--on' : ''}" data-cursor="hover">Daily</button>`);
+    dailyTab.addEventListener('click', () => {
+      nav.ui('hover');
+      showDaily = true;
+      renderTabs();
+      void renderBoard();
+    });
+    mapRow.appendChild(dailyTab);
     for (const a of releasedArenas) {
-      const b = frag(`<button class="tab${a.id === map ? ' tab--on' : ''}" data-cursor="hover">${a.name}</button>`);
+      const b = frag(`<button class="tab${!showDaily && a.id === map ? ' tab--on' : ''}" data-cursor="hover">${a.name}</button>`);
       b.addEventListener('click', () => {
         nav.ui('hover');
+        showDaily = false;
         map = a.id;
         ensureModeValid();
         renderTabs();
@@ -404,6 +462,13 @@ export function buildLeaderboard(nav: Nav, initialArena: string, initialMode: st
       mapRow.appendChild(b);
     }
     modeRow.innerHTML = '';
+    if (showDaily) {
+      // the daily's combo is fixed by the server — show it, don't offer tabs
+      modeRow.innerHTML = dailyCombo
+        ? `<span class="boards__fixed">${modeTitle(dailyCombo.mode)} · ${escapeHtml(arenaById(dailyCombo.map).name)} · ${escapeHtml(carById(dailyCombo.car).name)} · resets 00:00 UTC</span>`
+        : `<span class="boards__fixed">Today's challenge</span>`;
+      return;
+    }
     for (const id of arenaById(map).modes) {
       const b = frag(`<button class="tab tab--mode${id === mode ? ' tab--on' : ''}" data-cursor="hover">${modeTitle(id)}</button>`);
       b.addEventListener('click', () => {
@@ -419,12 +484,20 @@ export function buildLeaderboard(nav: Nav, initialArena: string, initialMode: st
   const renderBoard = async () => {
     const my = ++epoch;
     table.innerHTML = `<div class="boards__empty">Loading…</div>`;
-    const res = await fetchBoard(map, mode, progress.playerName || undefined);
+    const daily = showDaily ? await fetchDailyBoard(progress.playerName || undefined) : null;
+    const res = showDaily ? daily : await fetchBoard(map, mode, progress.playerName || undefined);
     if (my !== epoch) return; // a newer tab click superseded this fetch
     if (!res) {
       table.innerHTML = `<div class="boards__empty">Leaderboards are offline right now.<br/>Your runs still count locally.</div>`;
       return;
     }
+    // the daily board reports which combo it belongs to — label the tabs with it
+    if (daily) {
+      dailyCombo = daily.challenge;
+      renderTabs();
+    }
+    // values format by the mode being ranked, which the daily carries itself
+    const valueMode = daily ? daily.challenge.mode : mode;
     if (res.board.length === 0) {
       table.innerHTML = `<div class="boards__empty">No times set yet.<br/>Be the first name on the board.</div>`;
       return;
@@ -438,7 +511,7 @@ export function buildLeaderboard(nav: Nav, initialArena: string, initialMode: st
           <span class="brow__rank">${r.rank}</span>
           <span class="brow__name">${escapeHtml(r.name)}</span>
           <span class="brow__car">${carName}</span>
-          <span class="brow__value">${formatValue(mode, r.value)}</span>
+          <span class="brow__value">${formatValue(valueMode, r.value)}</span>
         </div>`;
       })
       .join('');
@@ -448,7 +521,7 @@ export function buildLeaderboard(nav: Nav, initialArena: string, initialMode: st
             <span class="brow__rank">${res.me.rank}</span>
             <span class="brow__name">${escapeHtml(me)}</span>
             <span class="brow__car"></span>
-            <span class="brow__value">${formatValue(mode, res.me.value)}</span>
+            <span class="brow__value">${formatValue(valueMode, res.me.value)}</span>
           </div>`
         : '';
     table.innerHTML = rows + meRow;
@@ -458,6 +531,160 @@ export function buildLeaderboard(nav: Nav, initialArena: string, initialMode: st
   renderTabs();
   void renderBoard();
   return el;
+}
+
+// ── settings ────────────────────────────────────────────────────────────────────
+/**
+ * Settings shelf. Every control writes straight through to the profile and then
+ * tells the Nav, so a change applies live — including mid-run, since this screen
+ * is reachable from the pause panel. Defaults reproduce the original behaviour,
+ * so "Restore defaults" is always a safe way out.
+ */
+export function buildSettings(nav: Nav): HTMLElement {
+  const el = frag(`
+    <section class="screen screen--settings">
+      <div class="shelf">
+        <header class="shelf__head reveal">
+          <button class="icon-btn" data-cursor="hover" aria-label="Back">←</button>
+          <h2 class="modes__title">Settings</h2>
+          <span class="shelf__spacer"></span>
+        </header>
+
+        <div class="sec reveal">
+          <div class="sec__head"><span class="sec__no">01</span><span class="sec__name">Camera</span><span class="sec__rule"></span></div>
+          <div class="opts opts--camera"></div>
+        </div>
+
+        <div class="sec reveal">
+          <div class="sec__head"><span class="sec__no">02</span><span class="sec__name">Feedback</span><span class="sec__rule"></span></div>
+          <div class="opts opts--feedback"></div>
+        </div>
+
+        <div class="sec reveal">
+          <div class="sec__head"><span class="sec__no">03</span><span class="sec__name">Driving</span><span class="sec__rule"></span></div>
+          <div class="opts opts--driving"></div>
+        </div>
+
+        <footer class="shelf__foot reveal">
+          <button class="link-btn link-btn--quiet" data-cursor="hover">Restore defaults</button>
+        </footer>
+      </div>
+    </section>
+  `);
+  el.querySelector('.icon-btn')!.addEventListener('click', () => {
+    nav.ui('back');
+    nav.closeSettings();
+  });
+
+  const camera = el.querySelector('.opts--camera') as HTMLElement;
+  const feedback = el.querySelector('.opts--feedback') as HTMLElement;
+  const driving = el.querySelector('.opts--driving') as HTMLElement;
+
+  const render = () => {
+    const s = progress.settings;
+    camera.replaceChildren(
+      slider(nav, 'Zoom', 'How much of the map fits on screen.', s.cameraZoom, 0.6, 1.6, 0.05, pct, (v) =>
+        progress.setSetting('cameraZoom', v),
+      ),
+      slider(nav, 'Screen shake', 'Drift shimmer and impact kick. 0 turns it off.', s.shake, 0, 1.5, 0.1, pct, (v) =>
+        progress.setSetting('shake', v),
+      ),
+    );
+    feedback.replaceChildren(
+      toggle(nav, 'Sound', 'Engine, tires and UI.', s.sound, (v) => progress.setSetting('sound', v)),
+      toggle(nav, 'Rumble', 'Vibration on impacts, where the device supports it.', s.haptics, (v) =>
+        progress.setSetting('haptics', v),
+      ),
+    );
+    const rows = [
+      toggle(nav, 'Ghost car', 'Race the leader’s line (or your own best) in Time Trial.', s.ghosts, (v) =>
+        progress.setSetting('ghosts', v),
+      ),
+    ];
+    // only worth offering where the on-screen controls actually exist
+    if (isTouchDevice()) {
+      rows.push(
+        toggle(nav, 'Left-handed layout', 'Steering on the right, throttle on the left.', s.mirrorTouch, (v) =>
+          progress.setSetting('mirrorTouch', v),
+        ),
+      );
+    }
+    driving.replaceChildren(...rows);
+  };
+
+  el.querySelector('.link-btn')!.addEventListener('click', () => {
+    nav.ui('back');
+    progress.resetSettings();
+    nav.settingsChanged();
+    render();
+  });
+
+  render();
+  return el;
+}
+
+function pct(v: number): string {
+  return `${Math.round(v * 100)}%`;
+}
+
+function isTouchDevice(): boolean {
+  return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+}
+
+/** One labelled on/off row. */
+function toggle(nav: Nav, label: string, hint: string, value: boolean, set: (v: boolean) => void): HTMLElement {
+  const row = frag(`
+    <div class="opt">
+      <span class="opt__text"><b>${label}</b><em>${hint}</em></span>
+      <button class="sw${value ? ' sw--on' : ''}" role="switch" aria-checked="${value}" data-cursor="hover">
+        <span class="sw__knob"></span>
+      </button>
+    </div>`);
+  const btn = row.querySelector('.sw') as HTMLButtonElement;
+  let on = value;
+  btn.addEventListener('click', () => {
+    on = !on;
+    btn.classList.toggle('sw--on', on);
+    btn.setAttribute('aria-checked', String(on));
+    nav.ui('confirm');
+    set(on);
+    nav.settingsChanged();
+  });
+  return row;
+}
+
+/** One labelled slider row with a live readout. */
+function slider(
+  nav: Nav,
+  label: string,
+  hint: string,
+  value: number,
+  min: number,
+  max: number,
+  step: number,
+  format: (v: number) => string,
+  set: (v: number) => void,
+): HTMLElement {
+  const row = frag(`
+    <div class="opt">
+      <span class="opt__text"><b>${label}</b><em>${hint}</em></span>
+      <span class="opt__slider">
+        <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}" data-cursor="hover" />
+        <span class="opt__value">${format(value)}</span>
+      </span>
+    </div>`);
+  const input = row.querySelector('input') as HTMLInputElement;
+  const out = row.querySelector('.opt__value') as HTMLElement;
+  // `input` applies live (you feel the zoom change behind the menu); the sound
+  // is left to `change` so dragging doesn't machine-gun the UI blip
+  input.addEventListener('input', () => {
+    const v = Number(input.value);
+    out.textContent = format(v);
+    set(v);
+    nav.settingsChanged();
+  });
+  input.addEventListener('change', () => nav.ui('confirm'));
+  return row;
 }
 
 // ── pause ─────────────────────────────────────────────────────────────────────
@@ -473,9 +700,151 @@ export function buildPause(nav: Nav): HTMLElement {
   const actions = el.querySelector('.panel__actions')!;
   actions.append(
     makeButton(nav, 'Resume', { primary: true, onClick: () => nav.resume() }),
+    makeButton(nav, 'View Map', { onClick: () => nav.requestMap() }),
     makeButton(nav, 'Restart', { onClick: () => nav.restart() }),
+    makeButton(nav, 'Settings', { onClick: () => nav.openSettings() }),
     makeButton(nav, 'End run', { onClick: () => nav.endRun() }),
   );
+  return el;
+}
+
+// ── map overlay ─────────────────────────────────────────────────────────────────
+export function renderFullMapSvg(
+  arena: ArenaConfig,
+  car?: { x: number; y: number; heading: number },
+  trail?: number[][],
+): string {
+  const pad = 16;
+  const vw = 640;
+  const vh = (arena.height / arena.width) * vw;
+  const sx = (vw - pad * 2) / arena.width;
+  const sy = (vh - pad * 2) / arena.height;
+  const propColor = (kind: string) => (kind === 'pillar' ? '#34d1c4' : kind === 'wall' ? '#3a444e' : '#ffa033');
+
+  const props = arena.props
+    .map((p) => {
+      const x = pad + p.x * sx;
+      const y = pad + p.y * sy;
+      const w = Math.max(2, p.w * sx);
+      const h = Math.max(2, p.h * sy);
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${propColor(p.kind)}" stroke="rgba(0,0,0,0.6)" stroke-width="1" opacity="0.9"/>`;
+    })
+    .join('');
+
+  const spawnX = pad + arena.spawn.x * sx;
+  const spawnY = pad + arena.spawn.y * sy;
+  const spawnAngle = ((arena.spawn.heading * 180) / Math.PI).toFixed(1);
+
+  let track = '';
+  let bg = '#080b0f';
+  if (arena.track) {
+    bg = '#0f1710';
+    const pts = arena.track.centerline.map((p) => `${(pad + p.x * sx).toFixed(1)},${(pad + p.y * sy).toFixed(1)}`).join(' ');
+    const tw = Math.max(8, arena.track.width * sx * 0.85);
+    track = `<polygon points="${pts}" fill="none" stroke="#5a6772" stroke-width="${tw.toFixed(1)}" stroke-linejoin="round" opacity="0.7" />
+             <polygon points="${pts}" fill="none" stroke="#eef3f6" stroke-width="1.5" stroke-dasharray="8,6" stroke-linejoin="round" opacity="0.4" />`;
+  }
+
+  // the lines laid this run — drawn under the car marker, twice: a soft wide
+  // pass for the rubber and a bright thin one so a single pass still reads
+  const rubber = (trail ?? [])
+    .map((seg) => {
+      const pts: string[] = [];
+      for (let i = 0; i < seg.length; i += 2) {
+        pts.push(`${(pad + seg[i]! * sx).toFixed(1)},${(pad + seg[i + 1]! * sy).toFixed(1)}`);
+      }
+      const d = pts.join(' ');
+      return `<polyline points="${d}" fill="none" stroke="#ffa033" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.14"/>
+              <polyline points="${d}" fill="none" stroke="#ffcf5c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>`;
+    })
+    .join('');
+
+  let carMarker = '';
+  if (car) {
+    const cx = pad + car.x * sx;
+    const cy = pad + car.y * sy;
+    const deg = ((car.heading * 180) / Math.PI).toFixed(1);
+    carMarker = `
+      <g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${deg})">
+        <circle cx="0" cy="0" r="16" fill="#ffa033" opacity="0.2">
+          <animate attributeName="r" values="10;22;10" dur="2s" repeatCount="indefinite" />
+          <animate attributeName="opacity" values="0.35;0.05;0.35" dur="2s" repeatCount="indefinite" />
+        </circle>
+        <path d="M 13 0 L -9 -8 L -5 0 L -9 8 Z" fill="#ffcf5c" stroke="#05070a" stroke-width="1.5" />
+        <circle cx="0" cy="0" r="3" fill="#ffffff" />
+      </g>
+    `;
+  }
+
+  return `<svg class="map-modal__svg" viewBox="0 0 ${vw} ${vh.toFixed(1)}" aria-hidden="true">
+    <defs>
+      <pattern id="map-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+        <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(151,164,176,0.07)" stroke-width="1"/>
+      </pattern>
+    </defs>
+    <rect x="0.5" y="0.5" width="${vw - 1}" height="${(vh - 1).toFixed(1)}" fill="${bg}" stroke="#2a333c" stroke-width="1.5"/>
+    <rect x="0.5" y="0.5" width="${vw - 1}" height="${(vh - 1).toFixed(1)}" fill="url(#map-grid)"/>
+    ${track}
+    ${rubber}
+    ${props}
+    <g transform="translate(${spawnX.toFixed(1)}, ${spawnY.toFixed(1)}) rotate(${spawnAngle})">
+      <circle cx="0" cy="0" r="7" fill="none" stroke="#34d1c4" stroke-width="1.5" stroke-dasharray="3,2" />
+      <path d="M 8 0 L -5 -5 L -2 0 L -5 5 Z" fill="#34d1c4" opacity="0.85" />
+    </g>
+    ${carMarker}
+  </svg>`;
+}
+
+export function buildMapOverlay(
+  nav: Nav,
+  arenaId: string,
+  carPose?: { x: number; y: number; heading: number },
+  trail?: number[][],
+  /** Opened from the pause panel — closing goes back there, not into the run. */
+  fromPause = false,
+): HTMLElement {
+  const arena = arenaById(arenaId);
+  const hasTrail = (trail?.length ?? 0) > 0;
+  const back = fromPause ? 'Back' : 'Resume';
+  const el = frag(`
+    <section class="screen screen--map">
+      <div class="map-modal panel reveal">
+        <div class="map-modal__header">
+          <div class="map-modal__info">
+            <span class="map-modal__tag">TACTICAL OVERLAY</span>
+            <h2 class="map-modal__title">${escapeHtml(arena.name)}</h2>
+            <span class="map-modal__dim">${arena.width}m × ${arena.height}m</span>
+          </div>
+          <div class="map-modal__legend">
+            <span class="legend-item"><i class="legend-dot legend-dot--player"></i> YOU</span>
+            <span class="legend-item"><i class="legend-dot legend-dot--spawn"></i> SPAWN</span>
+            <span class="legend-item"><i class="legend-dot legend-dot--pillar"></i> PILLAR</span>
+            <span class="legend-item"><i class="legend-dot legend-dot--wall"></i> WALL / BARRIER</span>
+            ${hasTrail ? '<span class="legend-item"><i class="legend-dot legend-dot--line"></i> YOUR LINES</span>' : ''}
+          </div>
+        </div>
+        <div class="map-modal__viewport">
+          ${renderFullMapSvg(arena, carPose, trail)}
+        </div>
+        <div class="map-modal__footer">
+          <span class="map-modal__hint">Press <kbd>ESC</kbd> or <kbd>TAB</kbd> / <kbd>N</kbd> to ${back.toLowerCase()}</span>
+          <div class="map-modal__actions"></div>
+        </div>
+      </div>
+    </section>
+  `);
+
+  const actions = el.querySelector('.map-modal__actions')!;
+  actions.appendChild(
+    makeButton(nav, back, { primary: true, onClick: () => nav.closeMap() }),
+  );
+
+  el.addEventListener('click', (e) => {
+    if (e.target === el) {
+      nav.closeMap();
+    }
+  });
+
   return el;
 }
 
@@ -484,6 +853,8 @@ export interface ResultsCtx {
   unlocks: UnlockReport;
   /** Whether this run produced a rankable value for the global board. */
   rankable: boolean;
+  /** True when the run was a daily attempt — it ranks on the daily board. */
+  daily?: boolean;
   /** Submit the run under the profile name; `'taken'` = name claimed by
    *  another device, null = offline. */
   submit: () => Promise<SubmitResult | 'taken' | null>;
@@ -529,8 +900,9 @@ function wireRank(box: HTMLElement, nav: Nav, ctx: ResultsCtx): void {
         showNameForm(`“${escapeHtml(progress.playerName)}” is taken — try another`);
         return;
       }
+      const board = ctx.daily ? "today's daily" : 'global';
       box.innerHTML = res
-        ? `<span class="results__rank-badge">#${res.rank}</span> global — ${escapeHtml(progress.playerName)}`
+        ? `<span class="results__rank-badge">#${res.rank}</span> ${board} — ${escapeHtml(progress.playerName)}`
         : `<span class="results__rank-off">Board offline — run saved locally</span>`;
     });
   };
